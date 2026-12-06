@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prishtina Open World — Vertical Slice</title>
+<style>
+  :root { --glass: rgba(14,18,24,.72); --line: rgba(255,255,255,.12); --acc: #ffcf4a; --txt: #eef2f6; --mut: #9aa6b2; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e12; color: var(--txt);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select: none; }
+  canvas#game { display: block; width: 100vw; height: 100vh; }
+  .panel { position: fixed; background: var(--glass); border: 1px solid var(--line); border-radius: 10px;
+    backdrop-filter: blur(6px); padding: 8px 12px; pointer-events: none; }
+  #hud-tl { top: 12px; left: 12px; min-width: 220px; }
+  #hud-tl .district { font-size: 18px; font-weight: 700; letter-spacing: .02em; }
+  #hud-tl .sub { color: var(--mut); font-size: 12px; }
+  #hud-tr { top: 12px; right: 12px; text-align: right; min-width: 160px; }
+  #hud-tr .big { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #hud-tr .sub { color: var(--mut); font-size: 12px; }
+  #chars { bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; }
+  .slot { width: 84px; padding: 6px 4px; border-radius: 8px; text-align: center; border: 1px solid transparent; opacity: .72; }
+  .slot.on { border-color: var(--acc); background: rgba(255,207,74,.12); opacity: 1; }
+  .slot .ico { font-size: 22px; line-height: 26px; }
+  .slot .nm { font-weight: 700; font-size: 12px; }
+  .slot .k { color: var(--mut); font-size: 11px; }
+  #minimap-wrap { bottom: 14px; left: 14px; padding: 4px; border-radius: 50%; }
+  #minimap { width: 200px; height: 200px; border-radius: 50%; display: block; }
+  #hint { bottom: 96px; left: 50%; transform: translateX(-50%); padding: 6px 12px; font-weight: 600; display: none; }
+  #perf { top: 96px; right: 12px; text-align: right; font: 11px/1.35 ui-monospace, Menlo, monospace; color: var(--mut); }
+  #help { top: 50%; left: 50%; transform: translate(-50%,-50%); width: min(760px, 94vw); max-height: 86vh; overflow: auto;
+    padding: 18px 22px; display: none; pointer-events: auto; }
+  #help h3 { margin: 10px 0 4px; color: var(--acc); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }
+  #help table { border-collapse: collapse; width: 100%; }
+  #help td { padding: 2px 6px; vertical-align: top; }
+  #help td:first-child { color: var(--acc); white-space: nowrap; font-weight: 600; width: 1%; }
+  #bigmap { position: fixed; inset: 0; display: none; background: rgba(6,8,10,.88); z-index: 5; cursor: crosshair; }
+  #bigmap canvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); border: 1px solid var(--line); border-radius: 8px; }
+  #bigmap .cap { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); color: var(--mut); }
+  #start { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(1200px 700px at 50% 35%, rgba(30,50,80,.55), rgba(5,7,10,.94)); }
+  #start .card { width: min(720px, 94vw); padding: 26px 30px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line); }
+  #start h1 { margin: 0; font-size: 34px; letter-spacing: .03em; }
+  #start h1 span { color: var(--acc); }
+  #start p { color: var(--mut); margin: 6px 0 14px; }
+  #start .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+  button, select, label.btn { font: inherit; color: var(--txt); background: #1c2430; border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 14px; cursor: pointer; }
+  button.primary { background: var(--acc); color: #111; font-weight: 800; border-color: transparent; padding: 10px 22px; font-size: 15px; }
+  button:disabled { opacity: .5; cursor: progress; }
+  #status { color: var(--mut); font-size: 12px; min-height: 18px; }
+  details { margin-top: 8px; color: var(--mut); }
+  details pre { white-space: pre-wrap; background: #0d1117; padding: 8px; border-radius: 6px; color: #cfe3ff; font-size: 11px; user-select: text; }
+  .toast { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 6; }
+  #crosshair { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255,255,255,.6); pointer-events: none; }
+  #attrib { position: fixed; bottom: 2px; right: 220px; font-size: 10px; color: rgba(255,255,255,.45); pointer-events: none; }
+</style>
+<script>
+  // If the ES-module engine can't load (offline / CDN blocked), say so instead of hanging.
+  setTimeout(function () { var b = document.getElementById('btn-play'); if (b && b.disabled && b.textContent === 'Loading…') {
+    document.getElementById('status').textContent = 'Could not load three.js from cdn.jsdelivr.net — check your connection or content blockers, then reload.'; } }, 15000);
+</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="crosshair"></div>
+
+<div id="hud-tl" class="panel">
+  <div class="district" id="h-district">Qendra</div>
+  <div class="sub" id="h-street">—</div>
+  <div class="sub" id="h-clock">12:00 · Clear</div>
+  <div class="sub" id="h-geo">42.6636°N 21.1638°E · 652 m</div>
+</div>
+<div id="hud-tr" class="panel">
+  <div class="big" id="h-speed">0</div>
+  <div class="sub" id="h-mode">km/h · on foot</div>
+  <div class="sub" id="h-extra"></div>
+</div>
+<div id="chars" class="panel"></div>
+<div id="minimap-wrap" class="panel"><canvas id="minimap" width="200" height="200"></canvas></div>
+<div id="hint" class="panel"></div>
+<div id="perf" class="panel"></div>
+<div id="attrib">Geo data: baked approximation · OSM import © OpenStreetMap contributors (ODbL)</div>
+<div id="bigmap"><div class="cap">Click anywhere to travel there with the active character · M / Esc to close</div><canvas id="bigmap-c"></canvas></div>
+
+<div id="help" class="panel">
+  <h2 style="margin:0 0 6px">Controls</h2>
+  <h3>General</h3>
+  <table>
+    <tr><td>1–5 / Tab</td><td>Switch character (Arben, Drita, Mici the cat, Peli the pelican, Rex the dog on a bike)</td></tr>
+    <tr><td>Mouse</td><td>Orbit camera (click canvas to lock pointer) · Wheel: zoom</td></tr>
+    <tr><td>M</td><td>City map (click to fast-travel) · H: this help · P: pause</td></tr>
+    <tr><td>T / [ ]</td><td>Time-lapse toggle / shift hour ±1 · R: cycle weather</td></tr>
+    <tr><td>Gamepad</td><td>L-stick move · R-stick camera · A jump/flap · B roll/crouch/flare · X punch/handbrake · Y enter/exit · RT/LT throttle/brake · LB/RB switch</td></tr>
+  </table>
+  <h3>Humans (Arben / Drita)</h3>
+  <table>
+    <tr><td>WASD</td><td>Move · Shift sprint · Space jump (Drita: double jump) · hold Space at a wall to climb (≤ 12 m)</td></tr>
+    <tr><td>C / Ctrl</td><td>Roll · Running into low obstacles vaults automatically · F punch / push</td></tr>
+    <tr><td>E</td><td>Enter / exit nearest car or bicycle (traffic cars too)</td></tr>
+  </table>
+  <h3>Car</h3>
+  <table><tr><td>W / S</td><td>Throttle / brake-reverse · A/D steer · Space handbrake (drift) · Q horn · E exit</td></tr></table>
+  <h3>Bicycle (Rex or humans)</h3>
+  <table><tr><td>W</td><td>Pedal (Shift = hard) · S brake · A/D steer &amp; lean · Space hop curbs · Q bell</td></tr></table>
+  <h3>Mici the cat</h3>
+  <table><tr><td>Space</td><td>Leap (hold to charge, mounts ledges up to ~2 m above) · C stealth crouch (crowds ignore you) · Shift sprint</td></tr></table>
+  <h3>Peli the pelican</h3>
+  <table><tr><td>Space</td><td>Flap &amp; climb (takes off from the ground) · W flap forward · A/D bank · Shift dive/swoop · S or C flare to slow down &amp; land</td></tr></table>
+  <h3>Real-data pipeline</h3>
+  <div style="color:var(--mut)">The baked city anchors real landmark coordinates at 1:1 scale but the street grid is approximate. Load an OpenStreetMap export from the start screen to rebuild Prishtina from real streets and building footprints.</div>
+  <div style="margin-top:10px;color:var(--mut)">Press H to close.</div>
+</div>
+
+<div id="start">
+  <div class="card">
+    <h1>PRISHTINA <span>OPEN WORLD</span></h1>
+    <p>Vertical slice · 1:1 scale, origin at Skanderbeg Square (42.6636°N, 21.1638°E) · 5 playable characters · cars, bikes, flight · crowds &amp; traffic</p>
+    <div class="row">
+      <button class="primary" id="btn-play" disabled>Loading…</button>
+      <select id="sel-quality" title="Quality preset">
+        <option value="low">Low (laptops)</option>
+        <option value="med" selected>Medium</option>
+        <option value="high">High (crowds ×2, 4K shadows)</option>
+      </select>
+      <label class="btn" title="Overpass JSON export of Prishtina">Load OSM data (.json)<input type="file" id="osm-file" accept=".json,.geojson,application/json" hidden></label>
+      <button id="btn-help">Controls</button>
+    </div>
+    <div id="status">Starting engine…</div>
+    <details>
+      <summary>How to get real OpenStreetMap data for Prishtina</summary>
+      <div style="margin:6px 0">Open overpass-turbo.eu, paste this query, run it, then Export → "raw OSM data" (JSON). Load the file here. Streets, sidewalks, traffic graph, building footprints and heights are rebuilt at 1:1 scale.</div>
+<pre>[out:json][timeout:120];
+(
+  way["highway"](42.635,21.120,42.690,21.210);
+  way["building"](42.635,21.120,42.690,21.210);
+  way["leisure"="park"](42.635,21.120,42.690,21.210);
+);
+out geom;</pre>
+    </details>
+  </div>
+</div>
+<script type="module">
