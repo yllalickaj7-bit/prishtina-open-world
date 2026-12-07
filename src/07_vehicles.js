@@ -17,7 +17,7 @@ const CAR_VARIANTS = [
   { name: 'kombi', L: 5.2, W: 2.0, H: 2.35, cabin: [0.9, 0], cabinH: 1.25, wb: 3.3, w: 0.06, color: '#f2f2f0' },
   { name: 'boxtruck', L: 7.2, W: 2.3, H: 3.1, cabin: [0.28, 0.33], cabinH: 0.9, wb: 4.3, w: 0.04, truck: true },
 ];
-const CAR_COLORS = ['#e9e9e6', '#f4f4f1', '#e2e3e0', '#b9bcc0', '#a7abb0', '#c9ccd1', '#6b6f75', '#4b4f55', '#3a3e44', '#1b1d20', '#111214', '#232528', '#7d1a1a', '#1d3557', '#2c3e50', '#5c5446', '#8a8070', '#0f2a44']; // real fleet mix: whites, silvers, greys, blacks
+const CAR_COLORS = ['#c9ccd1', '#f2f2f0', '#1d1f22', '#3a3e44', '#8b1e1e', '#1f4e8c', '#c8a227', '#2f6b3a', '#6b6f75', '#9aa3ab', '#e6e1d4', '#5a2f8a', '#d76b1f', '#2b2f36', '#7d0f12', '#0e3b5c', '#b8b2a3'];
 
 function carGeometry(v) {
   const parts = [], white = [1, 1, 1], glass = [0.08, 0.1, 0.12], trim = [0.13, 0.13, 0.14], grille = [0.06, 0.06, 0.06], chrome = [0.7, 0.72, 0.75];
@@ -57,9 +57,7 @@ class CarSystem {
     this.scene = scene; this.world = world; this.max = { low: 90, med: 190, high: 300 }[quality];
     this.cars = []; this.grid = new DynamicGrid(16, this.max + 8); this.R = mulberry32(77);
     this.meshes = CAR_VARIANTS.map((v) => {
-      const m = new THREE.InstancedMesh(carGeometry(v), this.paintMat ||= (quality === 'low' || IS_TOUCH
-        ? new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.3, envMapIntensity: 1.2 })
-        : new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.6, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.3 })), this.max); // metallic flake base + lacquer clear coat
+      const m = new THREE.InstancedMesh(carGeometry(v), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.45, roughness: 0.32 }), this.max);
       m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m);
       this.lightMat = this.lightMat || new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
       const l = new THREE.InstancedMesh(carLightsGeometry(v), this.lightMat, this.max); l.frustumCulled = false; l.count = 0; scene.add(l);
@@ -68,7 +66,7 @@ class CarSystem {
     const wg = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 20, 1); wg.rotateZ(Math.PI / 2);
     const wc = new Float32Array(wg.attributes.position.count * 3); for (let i = 0; i < wc.length / 3; i++) { const x = Math.abs(wg.attributes.position.getX(i)), r = Math.hypot(wg.attributes.position.getY(i), wg.attributes.position.getZ(i)); const p = x > 0.11 && r < 0.3 ? 0.72 : 0.05; wc.set([p, p, p], i * 3); }
     wg.setAttribute('color', new THREE.BufferAttribute(wc, 3));
-    this.wheels = new THREE.InstancedMesh(wg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.35 }), this.max * 4); // rubber + alloy rims
+    this.wheels = new THREE.InstancedMesh(wg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), this.max * 4);
     this.wheels.frustumCulled = false; this.wheels.castShadow = true; scene.add(this.wheels);
     for (let i = 0; i < this.max; i++) this.cars.push({ id: i, mode: 'off', variant: 0, color: new THREE.Color(), x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, yawRate: 0, steer: 0,
       speed: 0, health: 100, pitch: 0, roll: 0, pitchV: 0, rollV: 0, wheelA: 0, edge: null, from: 0, to: 0, s: 0, lane: 1.5, turn: null, tgt: 0, factor: 1, waitT: 0, idleT: 0, smokeT: 0, col: {}, driven: false, lodAcc: 0 });

@@ -3,8 +3,8 @@
 // reactions), ground animals (dogs/cats), and pigeon flocks (boids).
 // All agents live in fixed pools and are recycled in a ring around the player.
 // ============================================================================
-const PED_SHIRTS = ['#1d1f24', '#2b2f36', '#3b3f45', '#5a5f66', '#8a8d91', '#d8d6d0', '#efece6', '#24324a', '#3a4b63', '#5b4636', '#7a5c44', '#a08a6d', '#3f4a36', '#5e6b4c', '#6b2f2f', '#8c3b3b', '#2f3d5c', '#c9b89a', '#4a4040', '#7d7f86']; // real-world clothing: dark neutrals, denim, earth tones
-const PED_PANTS = ['#1f2633', '#2b3445', '#3a4458', '#1c1c1e', '#2e2e30', '#4a4136', '#5d5446', '#7a6e5c', '#3a3f33', '#46464a', '#26354f'];
+const PED_SHIRTS = ['#c0392b', '#2c3e50', '#27ae60', '#f1c40f', '#ecf0f1', '#8e44ad', '#2980b9', '#d35400', '#7f8c8d', '#16a085', '#e84393', '#34495e', '#b8860b', '#f5f5dc', '#111111', '#5b3a29', '#a3b18a', '#d4a5a5', '#3d405b', '#e07a5f', '#81b29a', '#f2cc8f', '#264653', '#6d597a'];
+const PED_PANTS = ['#1f2a44', '#2d2d2d', '#4b3b2a', '#5d6d7e', '#1b4f72', '#6e2c00', '#3d3d3d', '#c2b280', '#556b2f', '#1a1a1a', '#7b6d8d'];
 const PED_SKIN = ['#f1c27d', '#e0ac69', '#c68642', '#ffdbac', '#d4a373', '#8d5524', '#eac086', '#c58c85'];
 const PED_HAIR = ['#1b1b1b', '#2c1e14', '#4a2f1b', '#7a4a24', '#b7884a', '#d9c08a', '#8d8d8d', '#e6e6e6', '#6b2d1a'];
 
@@ -29,7 +29,7 @@ class Pedestrians {
     const box = (w, h, d, pivotTop) => { const g = new THREE.BoxGeometry(w, h, d); if (pivotTop) g.translate(0, -h / 2, 0); return g; };
     const headG = mergeGeometries([new THREE.SphereGeometry(0.115, 10, 8).toNonIndexed(), new THREE.SphereGeometry(0.12, 10, 6, 0, TAU, 0, 1.4).translate(0, 0.03, -0.01).toNonIndexed()].map((g, i) => {
       const n = g.attributes.position.count, c = new Float32Array(n * 3).fill(i ? 0.25 : 1); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); return g; }));
-    const M = (vc = false) => new THREE.MeshStandardMaterial({ roughness: 0.92, vertexColors: vc }); // fabric/skin: matte, no plastic sheen
+    const M = (vc = false) => new THREE.MeshStandardMaterial({ roughness: 0.8, vertexColors: vc });
     const cap = (r, l, pivotTop) => { const g = new THREE.CapsuleGeometry(r, l, 4, 10); if (pivotTop) g.translate(0, -(l / 2 + r), 0); return g; };
     this.torso = new THREE.InstancedMesh(cap(0.19, 0.3).scale(1.12, 1, 0.68), M(), this.n);
     this.head = new THREE.InstancedMesh(headG, M(true), this.n);

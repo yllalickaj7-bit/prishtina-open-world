@@ -57,10 +57,10 @@ function facadeTexture() {
       g.fillStyle = 'rgba(255,255,255,.10)'; g.beginPath(); g.moveTo(L + W * 0.15, T); g.lineTo(L + W * 0.45, T); g.lineTo(L + W * 0.1, B); g.lineTo(L, B); g.closePath(); g.fill();
       // interior: curtains / blinds / lamp / plant
       const v = t % 4, hue = (R() * 360) | 0;
-      if (v === 0) { g.fillStyle = `hsla(${hue},10%,${48 + ((R() * 20) | 0)}%,.75)`; g.fillRect(L, T, W * 0.28, H); g.fillRect(Rr - W * 0.28, T, W * 0.28, H); }
-      else if (v === 1) { g.fillStyle = 'rgba(200,196,186,.6)'; for (let y = T; y < T + H * (0.35 + R() * 0.5); y += 5) g.fillRect(L, y, W, 3); }
-      else if (v === 2) { g.fillStyle = 'rgba(230,224,210,.4)'; g.fillRect(L, T, W, H * 0.4); g.fillStyle = '#2f6b2a'; g.beginPath(); g.arc(L + W * 0.75, B - 10, 9, 0, 6.3); g.fill(); }
-      else { g.fillStyle = `hsla(${hue},12%,26%,.6)`; g.fillRect(L + W * 0.55, T + H * 0.3, W * 0.3, H * 0.7); }
+      if (v === 0) { g.fillStyle = `hsl(${hue},35%,62%)`; g.fillRect(L, T, W * 0.28, H); g.fillRect(Rr - W * 0.28, T, W * 0.28, H); }
+      else if (v === 1) { g.fillStyle = 'rgba(225,220,205,.85)'; for (let y = T; y < T + H * (0.35 + R() * 0.5); y += 5) g.fillRect(L, y, W, 3); }
+      else if (v === 2) { g.fillStyle = 'rgba(250,240,220,.75)'; g.fillRect(L, T, W, H * 0.4); g.fillStyle = '#2f6b2a'; g.beginPath(); g.arc(L + W * 0.75, B - 10, 9, 0, 6.3); g.fill(); }
+      else { g.fillStyle = `hsla(${hue},25%,30%,.6)`; g.fillRect(L + W * 0.55, T + H * 0.3, W * 0.3, H * 0.7); }
       // frame & mullions
       g.strokeStyle = f.fr; g.lineWidth = f.w; g.strokeRect(L, T, W, H); g.lineWidth = f.w * 0.7; g.beginPath(); g.moveTo(L + W / 2, T); g.lineTo(L + W / 2, B); if (!f.tall) { g.moveTo(L, T + H * 0.3); g.lineTo(Rr, T + H * 0.3); } g.stroke();
       g.fillStyle = 'rgba(235,232,225,.95)'; g.fillRect(L - 5, B, W + 10, 6); // sill
@@ -105,7 +105,6 @@ function patchBuildingMaterial(mat) {
       .replace('#include <common>', `#include <common>
         uniform float uNight; uniform float uWet; uniform sampler2D uFacade; varying vec3 vWPos; varying vec3 vWN; varying vec2 vInfo; varying float vTop;
         float bhash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
-        float bvn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bhash(vec3(i, 0.0)), bhash(vec3(i + vec2(1.0, 0.0), 0.0)), f.x), mix(bhash(vec3(i + vec2(0.0, 1.0), 0.0)), bhash(vec3(i + vec2(1.0, 1.0), 0.0)), f.x), f.y); }
         float gGlass; float gRoof; vec3 gFac = vec3(0.0);`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
@@ -129,7 +128,7 @@ function patchBuildingMaterial(mat) {
           // window frames & sills
           float frame = isWall * step(3.2, fy) * step(0.16, cell.x) * (1.0 - step(0.84, cell.x)) * step(0.26, cell.y) * (1.0 - step(0.89, cell.y)) * (1.0 - win) * step(st, 1.5 + step(2.5, st) * 2.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.92, 0.9), frame * 0.85);
-          vec3 glassCol = vec3(0.035, 0.045, 0.055) + 0.04 * vec3(bhash(floor(vec3(fu / colW, fy / 3.2, vInfo.x)))) + (st == 2.0 ? vec3(0.02, 0.04, 0.05) : vec3(0.0));
+          vec3 glassCol = vec3(0.09, 0.12, 0.15) + 0.07 * vec3(bhash(floor(vec3(fu / colW, fy / 3.2, vInfo.x)))) + (st == 2.0 ? vec3(0.05, 0.1, 0.14) : vec3(0.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, glassCol, gGlass);
           // detailed window / shopfront artwork from the facade atlas
           if (st != 2.0 && isWall > 0.5) {
@@ -148,22 +147,14 @@ function patchBuildingMaterial(mat) {
           // parapet & weathering
           diffuseColor.rgb *= 1.0 - 0.3 * isWall * step(vTop - 0.6, vWPos.y);
           diffuseColor.rgb *= 0.88 + 0.12 * smoothstep(0.0, 6.0, fy) + 0.05 * (bhash(floor(vec3(vWPos.xz * 0.5, 1.0))) - 0.5);
-          // weathering: blotchy plaster, rain streaks under sills, splash grime at street level (kills the 'clean toy box' look)
-          if (isWall > 0.5) {
-            float grime = bvn(vec2(fu * 0.35, fy * 0.09)) * 0.6 + bvn(vec2(fu * 1.9, fy * 0.6)) * 0.4;
-            float streak = (1.0 - gGlass) * smoothstep(0.6, 0.95, bvn(vec2(fu * 2.6, fy * 0.13 + vInfo.x * 40.0))) * smoothstep(0.15, 0.6, cell.y);
-            float splash = (1.0 - smoothstep(0.0, 1.4, fy)) * (1.0 - gGlass);
-            diffuseColor.rgb *= (0.84 + 0.24 * grime) * (1.0 - 0.2 * streak) * (1.0 - 0.3 * splash);
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.03, 0.99, 0.94), 0.5 * bvn(vec2(fu * 0.05, vInfo.x * 9.0))); // sun-faded paint
-          }
           gRoof = step(0.5, vWN.y);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5 + vec3(0.05), gRoof);
         }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.08, gGlass);
+        roughnessFactor = mix(roughnessFactor, 0.12, gGlass);
         roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.45, uWet * (gRoof + 0.5));`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        metalnessFactor = mix(metalnessFactor, 0.0, gGlass); // dielectric glass: dark body, Fresnel reflections (no cyan mirror walls)`)
+        metalnessFactor = mix(metalnessFactor, 0.55, gGlass);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           vec2 td2 = normalize(vec2(vWN.z, -vWN.x) + 1e-5);
@@ -216,7 +207,7 @@ class World {
     const SEG = this.quality === 'low' ? 280 : 440, S = WORLD_HALF * 2;
     const geo = new THREE.PlaneGeometry(S, S, SEG, SEG); geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
-    const c = new THREE.Color(), urbanC = new THREE.Color('#8a8476'), grassC = new THREE.Color('#4d6a31'),
+    const c = new THREE.Color(), urbanC = new THREE.Color('#6d725e'), grassC = new THREE.Color('#4d6a31'),
       forestC = new THREE.Color('#34502a'), dirtC = new THREE.Color('#8b7a5b');
     const forests = data.parks.filter((p) => p.forest), greens = data.parks.filter((p) => !p.forest && !p.plaza);
     for (let i = 0; i < pos.count; i++) {
