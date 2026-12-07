@@ -5,7 +5,7 @@ class Game {
   constructor(quality, data) {
     this.quality = quality; this.data = data; this.paused = false; this.fps = 60; this.time = 0;
     const canvas = $('game');
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); // AA happens in the post chain (MSAA target / FXAA)
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : quality === 'med' ? 1.5 : 1));
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -32,8 +32,11 @@ class Game {
         this.staticRigs = []; this.pendingPickups = []; await this.world.build(this.data, this.quality, () => {}, false, () => { this.interiors = buildInteriors(this.world, this); try { this.aab = buildAAB(this.world, this); } catch (e) { console.warn('AAB', e); } });
       }
     }
+    if (!this.world.photo) { setStatus('Surfacing streets (PBR asphalt, pavers, ground)…'); await new Promise((r) => setTimeout(r, 0)); try { upgradeWorldSurfaces(this.world, this.renderer, this.quality); } catch (e) { console.warn('surfaces', e); } }
     setStatus('Spawning city life…'); await new Promise((r) => setTimeout(r, 0));
+    try { this.junctions = new Intersections(this.world, this.quality); } catch (e) { console.warn('junctions', e); }
     this.env = new Environment(this.scene, this.renderer, this.quality);
+    try { this.post = new PostFX(this.renderer, this.scene, this.camera, this.quality); } catch (e) { console.warn('postfx off', e); this.post = null; }
     this.cars = new CarSystem(this.scene, this.world, this.quality);
     this.racks = new BikeRacks(this.scene, this.world);
     this.peds = new Pedestrians(this.scene, this.world, this.quality);
@@ -214,7 +217,7 @@ class Game {
       this.motos.update(dt);
       const T = this.camRig.targetInfo(this.active), focus = { x: T.x, y: T.y, z: T.z };
       this.ctx.playerCar = this.active.state === 'vehicle' ? this.active.vehicle : null;
-      this.cars.update(dt, this.time, this.ctx, focus);
+      this.cars.update(dt, this.time, this.ctx, focus); if (this.junctions) this.junctions.update(dt, this.time);
       this.peds.update(dt, this.ctx, focus);
       this.animals.update(dt, this.ctx, focus);
       this.env.update(dt, focus, this.camera, this.world, this.time);
@@ -227,7 +230,7 @@ class Game {
       this.audio.update(this);
     }
     this.hud.update(dt);
-    this.renderer.render(this.scene, this.camera);
+    if (this.post && this.post.enabled) { this.post.update(this.env); this.post.render(dt); } else this.renderer.render(this.scene, this.camera);
     Input.endFrame();
   }
   start() { this.renderer.setAnimationLoop(() => this.frame()); }

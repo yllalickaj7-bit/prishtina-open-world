@@ -2,7 +2,7 @@
 // 04 ENVIRONMENT — sky, sun/moon, time of day, weather, rain, particles
 // ============================================================================
 const WEATHERS = [
-  { name: 'Clear', sun: 1.0, turb: 2.2, fogNear: 500, fogFar: 3600, wet: 0, rain: 0 },
+  { name: 'Clear', sun: 1.0, turb: 3.4, fogNear: 500, fogFar: 4200, wet: 0, rain: 0 },
   { name: 'Hazy', sun: 0.75, turb: 7, fogNear: 250, fogFar: 2200, wet: 0, rain: 0 },
   { name: 'Overcast', sun: 0.35, turb: 14, fogNear: 180, fogFar: 1600, wet: 0.2, rain: 0 },
   { name: 'Rain', sun: 0.18, turb: 18, fogNear: 90, fogFar: 900, wet: 1, rain: 1 },
@@ -12,7 +12,7 @@ const WEATHERS = [
 class Environment {
   constructor(scene, renderer, quality) {
     this.scene = scene; this.renderer = renderer; this.quality = quality;
-    this.hour = 16.5; this.timeScale = 60; this.timeLapse = false; this.weatherIdx = 0;
+    this.hour = 17.3; this.timeScale = 60; this.timeLapse = false; this.weatherIdx = 0;
     this.w = { ...WEATHERS[0] }; this.flash = 0;
     this.sky = new Sky(); this.sky.scale.setScalar(9000); scene.add(this.sky);
     this.envSky = new Sky(); this.envSky.scale.setScalar(50); this.envScene = new THREE.Scene(); this.envScene.add(this.envSky);
@@ -20,10 +20,10 @@ class Environment {
     this.hemi = new THREE.HemisphereLight('#cfe3ff', '#5d5a48', 0.9); scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#fff4e0', 2.6); this.sun.castShadow = quality !== 'low';
     const ss = quality === 'high' ? 4096 : 2048; this.sun.shadow.mapSize.set(ss, ss);
-    const sc = this.sun.shadow.camera; sc.left = -130; sc.right = 130; sc.top = 130; sc.bottom = -130; sc.near = 10; sc.far = 900;
+    const sc = this.sun.shadow.camera; sc.left = -105; sc.right = 105; sc.top = 105; sc.bottom = -105; sc.near = 10; sc.far = 900;
     this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.6;
     scene.add(this.sun); scene.add(this.sun.target);
-    scene.fog = new THREE.Fog('#b9c9d6', 500, 3600);
+    scene.fog = new THREE.FogExp2('#c4cdd3', 0.0005); // exponential haze = aerial perspective
     this.sunDir = new THREE.Vector3(); this.fogDay = new THREE.Color('#b8c7d3'); this.fogDusk = new THREE.Color('#d39a7a'); this.fogNight = new THREE.Color('#0b111a');
     this.fogRain = new THREE.Color('#7c868e'); this._c = new THREE.Color();
     this.buildStars(); this.buildRain(); this.particles = new Particles(scene, quality);
@@ -67,25 +67,25 @@ class Environment {
     const night = smooth(0.06, -0.14, this.sunDir.y), dusk = smooth(0.35, 0.02, this.sunDir.y) * (1 - night);
     this.night = night;
     for (const s of [this.sky, this.envSky]) {
-      const u = s.material.uniforms; u.sunPosition.value.copy(this.sunDir); u.turbidity.value = this.w.turb; u.rayleigh.value = 1.2 + dusk * 1.5 + this.w.rain;
-      u.mieCoefficient.value = 0.005 + this.w.turb * 0.0006; u.mieDirectionalG.value = 0.8;
+      const u = s.material.uniforms; u.sunPosition.value.copy(this.sunDir); u.turbidity.value = this.w.turb; u.rayleigh.value = 0.75 + dusk * 1.7 + this.w.rain; // paler, hazier Balkan sky (less cartoon blue)
+      u.mieCoefficient.value = 0.006 + this.w.turb * 0.0007; u.mieDirectionalG.value = 0.8;
     }
     this.sky.position.copy(cam.position);
     // lights
     const day = 1 - night; this.flash = Math.max(0, this.flash - dt * 4);
     if (this.w.rain > 0.6 && Math.random() < dt * 0.05) this.flash = 1;
-    this.sun.intensity = (3.2 * day * this.w.sun) + night * 0.25;
-    this.sun.color.setHSL(0.09 + 0.03 * (1 - dusk), 0.6 * dusk + 0.15, 0.62 + 0.25 * (1 - dusk));
+    this.sun.intensity = (3.9 * day * this.w.sun) + night * 0.22;
+    this.sun.color.setHSL(0.075 + 0.04 * (1 - dusk), 0.75 * dusk + 0.22, 0.6 + 0.24 * (1 - dusk));
     if (night > 0.5) this.sun.color.set('#9fb6ff');
     const dir = night > 0.5 ? (this._moon ||= new THREE.Vector3()).set(-this.sunDir.x, Math.max(0.35, -this.sunDir.y), -this.sunDir.z).normalize() : this.sunDir;
     this.sun.position.set(focus.x + dir.x * 400, focus.y + dir.y * 400, focus.z + dir.z * 400);
     this.sun.target.position.set(focus.x, focus.y, focus.z); this.sun.target.updateMatrixWorld();
-    this.hemi.intensity = (0.18 + 0.5 * day) * (0.65 + 0.35 * this.w.sun) + this.flash * 2.5 + night * 0.35;
+    this.hemi.intensity = (0.12 + 0.36 * day) * (0.7 + 0.3 * this.w.sun) + this.flash * 2.5 + night * 0.3;
     this.hemi.color.setHSL(0.58, 0.5, 0.55 + 0.25 * day);
     // fog & exposure
     const fc = this._c.copy(this.fogDay).lerp(this.fogDusk, dusk * 0.7).lerp(this.fogRain, this.w.rain * 0.7 + (1 - this.w.sun) * 0.2).lerp(this.fogNight, night * 0.92);
-    this.scene.fog.color.copy(fc); this.scene.fog.near = this.w.fogNear; this.scene.fog.far = this.w.fogFar * (1 - night * 0.35);
-    this.renderer.toneMappingExposure = lerp(0.5, 0.4, night) * (0.88 + 0.12 * this.w.sun) + this.flash * 0.6;
+    this.scene.fog.color.copy(fc); this.scene.fog.density = 2.1 / (this.w.fogFar * (1 - night * 0.35));
+    this.renderer.toneMappingExposure = lerp(0.56, 0.4, night) * (0.88 + 0.12 * this.w.sun) + this.flash * 0.6;
     this.starMat.opacity = night * (1 - this.w.rain) * (this.w.turb < 10 ? 1 : 0.2); this.stars.position.copy(cam.position);
     // world material hooks
     WorldUniforms.uNight.value = smooth(0.1, -0.05, this.sunDir.y);

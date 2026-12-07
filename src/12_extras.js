@@ -187,6 +187,8 @@ class Grass {
       const a = this.R() * TAU, r = Math.sqrt(this.R()) * R, bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r;
       const ri = w.roadAt(bx, bz, this.ri); if (ri.edge && ri.rel < (ri.edge.sw || 0) + 0.8) continue;
       if (w.pointInBuilding(bx, bz)) continue;
+      // in town grass only grows in clumps (verges, yards); parks/outskirts stay fully green
+      if (w.data && w.data.urban && w.data.urban(bx, bz) && !w.inPark?.(bx, bz) && fbm(bx * 0.06, bz * 0.06) < 0.58) continue;
       q.setFromAxisAngle(up, this.R() * TAU); const hs = 0.55 + this.R() * 0.7; p.set(bx, terrainH(bx, bz), bz); s.set(1, hs, 1);
       this.mesh.setMatrixAt(k, M.compose(p, q, s)); this.mesh.setColorAt(k, c.setHSL(0.17 + this.R() * 0.1, 0.35 + this.R() * 0.2, 0.5 + this.R() * 0.3)); k++;
     }
