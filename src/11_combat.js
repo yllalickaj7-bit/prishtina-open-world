@@ -25,12 +25,15 @@ function makeWeaponMesh(id) {
     case 'shotgun': C(0.018, 0.018, 0.7, metal, 0, 0.01, 0.25, Math.PI / 2); B(0.045, 0.07, 0.25, wood, 0, -0.01, -0.12); B(0.04, 0.04, 0.16, wood, 0, -0.025, 0.25); break;
     case 'knife': B(0.025, 0.03, 0.11, mat('#222'), 0, 0, -0.04); B(0.006, 0.035, 0.17, steel, 0, 0.005, 0.1); break;
     case 'hammer': C(0.015, 0.018, 0.36, wood, 0, 0, 0.1, Math.PI / 2); B(0.05, 0.05, 0.14, metal, 0, 0, 0.27).rotation.y = Math.PI / 2; break;
-    case 'bat': C(0.035, 0.016, 0.8, mat('#b98a52', { roughness: 0.55 }), 0, 0, 0.3, -Math.PI / 2); break;
+    case 'bat': C(0.035, 0.014, 0.82, mat('#b98a52', { roughness: 0.55 }), 0, 0, 0.33, Math.PI / 2); C(0.019, 0.019, 0.02, mat('#222'), 0, 0, -0.085, Math.PI / 2); break;
     case 'medkit': { B(0.34, 0.22, 0.26, mat('#f4f4f2'), 0, 0, 0); B(0.06, 0.16, 0.27, mat('#d62828'), 0, 0, 0); B(0.2, 0.06, 0.27, mat('#d62828'), 0, 0, 0); break; }
     case 'armor': { B(0.36, 0.42, 0.14, mat('#2b3a55', { roughness: 0.8 }), 0, 0, 0); B(0.1, 0.12, 0.15, mat('#1d2840'), -0.12, 0.24, 0); B(0.1, 0.12, 0.15, mat('#1d2840'), 0.12, 0.24, 0); break; }
     case 'ball': { const t = canvasTex(128, 64, (c, w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); c.fillStyle = '#111'; for (let i = 0; i < 10; i++) { c.beginPath(); c.arc((i * 37) % w, (i * 23) % h, 7, 0, TAU); c.fill(); } });
       const s = new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 12), new THREE.MeshStandardMaterial({ map: t, roughness: 0.5 })); s.castShadow = true; g.add(s); break; }
   }
+  // put the point the hand closes around at the origin, so the item sits in the palm
+  const GRIP = { pistol: [0, -0.06, -0.018], rifle: [0, -0.1, 0.12], shotgun: [0, -0.03, 0.02], knife: [0, 0, -0.05], hammer: [0, 0, -0.02], bat: [0, 0, -0.03], medkit: [0, 0.1, 0], armor: [0, 0.2, 0], ball: [0, 0, 0.12] }[id];
+  if (GRIP) for (const o of g.children) o.position.sub(new THREE.Vector3(...GRIP));
   return g;
 }
 
@@ -97,7 +100,6 @@ class Combat {
     if (ch.hp <= 0) { ch.deadT -= dt; if (ch.deadT <= 0) this.respawn(ch); return; }
     // jetpack (humans): J toggles
     if (input && input.pressed('jetpack') && (ch.type === 'male' || ch.type === 'female')) { ch.jet.on = !ch.jet.on; this.toast(ch.jet.on ? '🚀 Jetpack ON — hold Space to fly' : 'Jetpack off'); }
-    this.showHeld(ch);
     if (!input) return;
     if (input.pressed('nextWeapon') && ch.inv.length) { ch.cur = ch.cur + 1 >= ch.inv.length ? -1 : ch.cur + 1; ch.reloadT = 0; this.toast(ch.cur < 0 ? (ch.type === 'cat' ? '🔒 Weapons stored in Stitch\'s locker' : 'Unarmed') : `${WEAPONS[ch.inv[ch.cur].id].icon} ${WEAPONS[ch.inv[ch.cur].id].name}`); }
     if (input.pressed('drop') && ch.cur >= 0) { const s = ch.inv.splice(ch.cur, 1)[0]; ch.cur = -1; const p = this.addPickup(s.id, ch.pos.x + Math.sin(ch.yaw) * 1.6, ch.pos.z + Math.cos(ch.yaw) * 1.6, false); void p; }
@@ -194,6 +196,14 @@ class Combat {
     if (kind === 'melee' && r.skinned) { const sw = r.swing ?? -1; // hang by the side, swing from over the shoulder
       if (sw < 0) pitch = slot.id === 'knife' ? 1.0 : 1.35; else { pitch = -1.9 + sw * 3.0; yw = ch.yaw + 0.6 - sw * 1.3; } }
     else if (kind === 'gun' && !(ch.armedGun && ch.aimT > 0) && r.skinned) { pitch = 1.3; yw = ch.yaw; } // not aiming: muzzle down
+    const aiming = kind === 'gun' && ch.armedGun && ch.aimT > 0;
+    if (r.skinned && r.handFrame && !aiming && r.handFrame(this._hf ||= { p: new THREE.Vector3(), f: new THREE.Vector3(), s: new THREE.Vector3() })) {
+      // follow the actual hand: tip toward the pinky side (melee, items) or along the fingers (lowered gun)
+      const H = this._hf, z = this._v, y = this._w, x = this._h; m.position.copy(H.p);
+      if (kind === 'gun') { z.copy(H.f).addScaledVector(H.s, -0.35).normalize(); y.copy(H.s); } else { z.copy(H.s).multiplyScalar(-1); y.copy(H.f); }
+      y.addScaledVector(z, -y.dot(z)).normalize(); x.crossVectors(y, z); this._m4 ||= new THREE.Matrix4();
+      m.quaternion.setFromRotationMatrix(this._m4.makeBasis(x, y, z)); m.scale.setScalar(1); return; }
+    if (r.skinned && r.gripPos) r.gripPos(m.position);
     m.rotation.set(pitch, yw, 0, 'YXZ'); m.scale.setScalar(ch.type === 'cat' || ch.type === 'penguin' ? 0.7 : 1);
   }
   // ---- tracers ----

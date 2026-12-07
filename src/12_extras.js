@@ -158,24 +158,24 @@ class Minigames {
 // ---------------- grass: GPU-swayed instanced blades around the player ----------------
 class Grass {
   constructor(game) {
-    this.g = game; this.n = IS_TOUCH ? 14000 : game.quality === 'high' ? 70000 : 42000; this.R = mulberry32(9); this.cx = 1e9; this.cz = 1e9; this.radius = IS_TOUCH ? 22 : 34;
-    const blade = new THREE.BufferGeometry(); const v = [-0.035, 0, 0, 0.035, 0, 0, -0.02, 0.28, 0.01, 0.02, 0.28, 0.01, 0, 0.5, 0.03];
+    this.g = game; this.n = IS_TOUCH ? 20000 : game.quality === 'high' ? 90000 : 60000; this.R = mulberry32(9); this.cx = 1e9; this.cz = 1e9; this.radius = IS_TOUCH ? 22 : 34;
+    const blade = new THREE.BufferGeometry(); const v = [-0.018, 0, 0, 0.018, 0, 0, -0.011, 0.16, 0.006, 0.011, 0.16, 0.006, 0, 0.3, 0.02];
     blade.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); blade.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]); blade.computeVertexNormals();
     this.uni = { uTime: { value: 0 }, uWind: { value: 1 } };
     const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, side: THREE.DoubleSide });
     m.onBeforeCompile = (sh) => { sh.uniforms.uTime = this.uni.uTime; sh.uniforms.uWind = this.uni.uWind;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uWind; varying float vH;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-          vH = position.y / 0.5;
+          vH = position.y / 0.3;
           #ifdef USE_INSTANCING
           vec3 ip = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
           #else
           vec3 ip = vec3(0.0);
           #endif
           float w = sin(uTime * 1.7 + ip.x * 0.35 + ip.z * 0.21) * 0.6 + sin(uTime * 3.1 + ip.x * 1.3) * 0.25;
-          transformed.x += w * uWind * 0.16 * vH * vH; transformed.z += w * uWind * 0.08 * vH * vH;`);
+          transformed.x += w * uWind * 0.06 * vH * vH; transformed.z += w * uWind * 0.03 * vH * vH;`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(vec3(0.18,0.26,0.08), vec3(0.55,0.7,0.25), vH);'); };
+        .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(vec3(0.10,0.14,0.05), vec3(0.42,0.52,0.22), vH);'); };
     m.customProgramCacheKey = () => 'pow-grass';
     this.mesh = new THREE.InstancedMesh(blade, m, this.n); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; game.scene.add(this.mesh);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.ri = {};
@@ -187,8 +187,8 @@ class Grass {
       const a = this.R() * TAU, r = Math.sqrt(this.R()) * R, bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r;
       const ri = w.roadAt(bx, bz, this.ri); if (ri.edge && ri.rel < (ri.edge.sw || 0) + 0.8) continue;
       if (w.pointInBuilding(bx, bz)) continue;
-      q.setFromAxisAngle(up, this.R() * TAU); const hs = 0.6 + this.R() * 0.9; p.set(bx, terrainH(bx, bz), bz); s.set(1, hs, 1);
-      this.mesh.setMatrixAt(k, M.compose(p, q, s)); this.mesh.setColorAt(k, c.setHSL(0.2 + this.R() * 0.08, 0.5, 0.75 + this.R() * 0.25)); k++;
+      q.setFromAxisAngle(up, this.R() * TAU); const hs = 0.55 + this.R() * 0.7; p.set(bx, terrainH(bx, bz), bz); s.set(1, hs, 1);
+      this.mesh.setMatrixAt(k, M.compose(p, q, s)); this.mesh.setColorAt(k, c.setHSL(0.17 + this.R() * 0.1, 0.35 + this.R() * 0.2, 0.5 + this.R() * 0.3)); k++;
     }
     this.mesh.count = k; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; this.cx = x; this.cz = z;
   }

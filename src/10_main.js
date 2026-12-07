@@ -44,7 +44,7 @@ class Game {
     const mk = (id, name, type, rig, s, o) => { const [x, z] = at(s, o); const c = new Character(id, name, type, rig, x, z, yaw0); this.scene.add(rig.root); return c; };
     this.chars = [
       mk(0, 'Yll', 'male', makeSkinnedHuman('male') || makeHuman({ skin: '#e0ac69', shirt: '#1f4e8c', pants: '#2d2d2d', hair: '#2b1d14' }), 12, 3),
-      mk(1, 'Teuta Selimi', 'female', makeSkinnedHuman('female') || makeHuman({ skin: '#f1c27d', shirt: '#c0392b', pants: '#1f2a44', hair: '#5a3825', female: true }), 12, -3),
+      mk(1, 'Kodak', 'female', makeSkinnedHuman('female') || makeHuman({ skin: '#f1c27d', shirt: '#c0392b', pants: '#1f2a44', hair: '#5a3825', female: true }), 12, -3),
       mk(2, 'Stitch', 'cat', makeCat(), 15, 0.5),
       mk(3, 'Blerjon', 'pelican', makeSkinnedBird() || makePelican(), 18, 4.5),
       mk(4, 'Maxi', 'dogbike', makeDogOnBike(), 20, -4),
@@ -185,6 +185,7 @@ class Game {
     if (Input.pressed('map')) this.hud.openBig(!this.hud.bigOpen);
     if (Input.pressed('esc')) { this.hud.openBig(false); this.help.toggle(false); }
     if (Input.pressed('pause')) this.paused = !this.paused;
+    if (Input.pressed('debug')) document.body.classList.toggle('dbg');
     if (Input.pressed('time')) this.env.timeLapse = !this.env.timeLapse;
     if (Input.pressed('hourUp')) this.env.hour += 1; if (Input.pressed('hourDown')) this.env.hour -= 1;
     if (Input.pressed('weather')) this.env.cycleWeather();
@@ -207,6 +208,7 @@ class Game {
       for (const ch of this.chars) if (ch.anim) { const sl = this.combat.current(ch), gun = ch.armedGun; ch.anim.wpn = ch.armed && sl ? sl.id : null;
         ch.anim.aimYaw = gun && ch === this.active ? this.camRig.yaw : ch.yaw; ch.anim.aimPitchW = gun && ch === this.active ? -(this.camRig.pitch - 0.25) : 0; }
       for (const ch of this.chars) if (ch.state !== 'vehicle' && ch.state !== 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
+      for (const ch of this.chars) this.combat.showHeld(ch); // after the pose, so items stay in the hand
       for (const ch of this.chars) if (ch.state === 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
       for (const r of this.staticRigs) r.animate({ mode: 'idle', speed: 0 }, dt);
       this.motos.update(dt);

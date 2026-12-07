@@ -19,16 +19,18 @@
   #hud-tr { top: 12px; right: 12px; text-align: right; min-width: 160px; }
   #hud-tr .big { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
   #hud-tr .sub { color: var(--mut); font-size: 12px; }
-  #chars { bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; }
-  .slot { width: 84px; padding: 6px 4px; border-radius: 8px; text-align: center; border: 1px solid transparent; opacity: .72; }
+  #chars { bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; opacity: 0; transition: opacity .5s; background: rgba(10,12,14,.55); }
+  #chars.show { opacity: 1; }
+  .slot { min-width: 64px; padding: 5px 8px; border-radius: 6px; text-align: center; border: 1px solid transparent; opacity: .6; }
   .slot.on { border-color: var(--acc); background: rgba(255,207,74,.12); opacity: 1; }
-  .slot .ico { font-size: 22px; line-height: 26px; }
+  .slot .ico { display: none; }
   .slot .nm { font-weight: 700; font-size: 12px; }
   .slot .k { color: var(--mut); font-size: 11px; }
   #minimap-wrap { bottom: 14px; left: 14px; padding: 4px; border-radius: 50%; }
   #minimap { width: 200px; height: 200px; border-radius: 50%; display: block; }
   #hint { bottom: 96px; z-index: 4; left: 50%; transform: translateX(-50%); padding: 6px 12px; font-weight: 600; display: none; }
-  #perf { top: 96px; right: 12px; text-align: right; font: 11px/1.35 ui-monospace, Menlo, monospace; color: var(--mut); }
+  body.dbg #perf { display: block; }
+  #perf { display: none; top: 96px; right: 12px; text-align: right; font: 11px/1.35 ui-monospace, Menlo, monospace; color: var(--mut); }
   #help { top: 50%; left: 50%; transform: translate(-50%,-50%); width: min(760px, 94vw); max-height: 86vh; overflow: auto;
     padding: 18px 22px; display: none; pointer-events: auto; }
   #help h3 { margin: 10px 0 4px; color: var(--acc); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }

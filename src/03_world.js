@@ -705,9 +705,19 @@ class World {
     }
     const n = trees.length, nb = trees.filter((t) => !t[3]).length, np = n - nb;
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.26, 3.2, 6).translate(0, 1.6, 0), new THREE.MeshStandardMaterial({ color: '#5a4330', roughness: 1 }), n);
-    const crownGeo = mergeGeometries([new THREE.IcosahedronGeometry(2.1, 1).translate(0, 4.7, 0), new THREE.IcosahedronGeometry(1.5, 1).translate(0.9, 5.6, 0.4), new THREE.IcosahedronGeometry(1.4, 1).translate(-0.8, 4.2, -0.6)].map((g) => { g.deleteAttribute('uv'); return g; }));
-    { const p = crownGeo.attributes.position; for (let i = 0; i < p.count; i++) { const n = 1 + 0.12 * Math.sin(p.getX(i) * 3.1 + p.getY(i) * 2.3) * Math.cos(p.getZ(i) * 2.7); p.setXYZ(i, p.getX(i) * n, p.getY(i), p.getZ(i) * n); } crownGeo.computeVertexNormals(); }
-    const crown = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ roughness: 0.92 }), Math.max(1, nb));
+    // broadleaf crown = dark inner core + ~46 crossed leaf cards (alpha-tested foliage texture), normals pushed outward for soft canopy shading
+    const RL = mulberry32(44), cards = [], core = [new THREE.IcosahedronGeometry(1.55, 1).translate(0, 4.8, 0), new THREE.IcosahedronGeometry(1.1, 1).translate(0.7, 5.6, 0.3)].map((g) => g.toNonIndexed());
+    for (const g of core) { const uv = new Float32Array(g.attributes.position.count * 2); for (let k = 0; k < uv.length; k += 2) { uv[k] = 0.02; uv[k + 1] = 0.98; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
+    for (let i = 0; i < 46; i++) { const u = RL() * 2 - 1, th = RL() * TAU, rr = Math.cbrt(RL()), x = Math.sqrt(1 - u * u) * Math.cos(th) * 2.3 * rr, y = 4.9 + u * 1.9 * rr, z = Math.sqrt(1 - u * u) * Math.sin(th) * 2.3 * rr;
+      const s = 1.5 + RL() * 1.1, p = new THREE.PlaneGeometry(s, s); p.rotateX((RL() - 0.5) * 1.6); p.rotateY(RL() * Math.PI); p.translate(x, y, z);
+      const n = p.attributes.normal; for (let k = 0; k < n.count; k++) { const v = new THREE.Vector3(x, y - 4.9, z).normalize(); n.setXYZ(k, v.x, v.y + 0.3, v.z); } cards.push(p.toNonIndexed()); }
+    const crownGeo = mergeGeometries([...core, ...cards]);
+    const leafTex = canvasTex(256, 256, (c, W2, H2) => { c.clearRect(0, 0, W2, H2); c.fillStyle = '#0c0c0c'; c.fillRect(0, 0, 12, 12); // corner = opaque core
+      for (let i = 0; i < 420; i++) { const x = 20 + Math.random() * (W2 - 40), y = 20 + Math.random() * (H2 - 40), d = Math.hypot(x - W2 / 2, y - H2 / 2); if (d > W2 * 0.46) continue;
+        const l = 40 + Math.random() * 45 | 0; c.fillStyle = `rgb(${l},${l + 25},${l - 10})`; c.save(); c.translate(x, y); c.rotate(Math.random() * TAU); c.beginPath(); c.ellipse(0, 0, 9, 4.5, 0, 0, TAU); c.fill(); c.restore(); } });
+    leafTex.colorSpace = THREE.SRGBColorSpace;
+    const leafMat = new THREE.MeshStandardMaterial({ map: leafTex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85, color: '#ffffff' });
+    const crown = new THREE.InstancedMesh(crownGeo, leafMat, Math.max(1, nb));
     const pine = new THREE.InstancedMesh(mergeGeometries([new THREE.ConeGeometry(2.1, 4, 12).translate(0, 4.5, 0), new THREE.ConeGeometry(1.6, 3.5, 12).translate(0, 6.6, 0), new THREE.ConeGeometry(1.0, 3, 12).translate(0, 8.4, 0)]), new THREE.MeshStandardMaterial({ roughness: 0.95 }), Math.max(1, np));
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
     let ib = 0, ip = 0;
@@ -715,7 +725,7 @@ class World {
       q.setFromAxisAngle(up, R() * TAU); p.set(x, terrainH(x, z) + (this.roadClear(x, z, 0) ? 0 : 0.2), z); s.set(sc, sc * (0.9 + R() * 0.3), sc);
       m.compose(p, q, s); trunk.setMatrixAt(i, m);
       if (type) { c.setHSL(0.30 + R() * 0.04, 0.45, 0.17 + R() * 0.06); pine.setMatrixAt(ip, m); pine.setColorAt(ip++, c); }
-      else { c.setHSL(0.22 + R() * 0.07, 0.42 + R() * 0.15, 0.14 + R() * 0.08); crown.setMatrixAt(ib, m); crown.setColorAt(ib++, c); }
+      else { c.setHSL(0.2 + R() * 0.08, 0.35 + R() * 0.2, 0.55 + R() * 0.25); crown.setMatrixAt(ib, m); crown.setColorAt(ib++, c); }
       const t = { x, z, r: 0.32 * sc, top: p.y + 3 * sc }; this.treeGrid.insert(t, x, z, x, z);
     });
     for (const im of [trunk, crown, pine]) { im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); this.root.add(im); }

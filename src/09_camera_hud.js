@@ -30,7 +30,7 @@ class CameraRig {
   }
   targetInfo(ch) {
     let x = ch.pos.x, y = ch.pos.y, z = ch.pos.z, heading = ch.yaw, speed = ch.speedH;
-    if (ch.state === 'vehicle') { const c = ch.vehicle; x = c.x; y = c.y; z = c.z; heading = Math.atan2(c.vx, c.vz); speed = Math.hypot(c.vx, c.vz); if (speed < 2) heading = c.yaw; if (c.speed < -1) heading = c.yaw; }
+    if (ch.state === 'vehicle') { const c = ch.vehicle; x = c.x; y = c.y; z = c.z; heading = c.yaw; speed = Math.hypot(c.vx, c.vz); }
     else if (ch.state === 'bike') { const b = ch.bike; x = b.pos.x; y = b.pos.y; z = b.pos.z; heading = b.yaw; speed = Math.abs(b.v); }
     else if (ch.type === 'dogbike' && (!ch.dogMode || ch.dogMode === 'bike')) { heading = ch.bike.yaw; speed = Math.abs(ch.bike.v); }
     else if (ch.type === 'dogbike' && ch.dogMode === 'skate') { heading = ch.skate.yaw; speed = Math.abs(ch.skate.v); }
@@ -46,7 +46,16 @@ class CameraRig {
     if (Math.abs(mdx) + Math.abs(mdy) > 0.5) this.manualT = 0; else this.manualT += dt;
     this.yaw -= mdx * 0.0026; this.pitch = clamp(this.pitch + mdy * 0.0022, -0.4, 1.3);
     if (input.wheel) this.zoom = clamp(this.zoom * (input.wheel > 0 ? 1.12 : 0.89), 0.45, 3.2);
-    if (cfg.auto && this.manualT > 1.2 && T.speed > 1.5) {
+    // vehicles: rigid chase camera — sits behind the car and turns with it; only the player's own look input offsets it
+    const vk = ch.state === 'vehicle' ? ch.vehicle : ch.state === 'bike' ? ch.bike : (ch.type === 'dogbike' && ch.dogMode !== 'foot') ? (ch.dogMode === 'skate' ? ch.skate : ch.bike) : null;
+    if (vk) {
+      const vyaw = vk.yaw;
+      if (this.vehKey !== vk) { this.vehKey = vk; this.vOff = 0; this.vSnap = 0; this.pitch = 0.2; }
+      this.vOff = wrapAngle(this.vOff - mdx * 0.0026); // look around with mouse / arrows / touch; it stays where you leave it
+      this.vSnap = Math.min(1, (this.vSnap || 0) + dt * 2.5);
+      this.yaw = dampAngle(this.yaw, vyaw + this.vOff, 4 + this.vSnap * 14, dt);
+    } else { this.vehKey = null; }
+    if (!vk && cfg.auto && this.manualT > 1.2 && T.speed > 1.5) {
       this.yaw = dampAngle(this.yaw, T.heading, 2.2, dt);
       const pt = ch.type === 'pelican' && ch.state === 'air' ? clamp(0.18 - ch.fly.pitch * 0.6, -0.2, 0.9) : 0.22;
       this.pitch = damp(this.pitch, pt, 1.5, dt);
@@ -97,7 +106,7 @@ class HUD {
     $('minimap-wrap').addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
     $('bm-list').addEventListener('click', (e) => { const it = e.target.closest('.bm-item'); if (it) this.travelTo(+it.dataset.i); });
   }
-  setActive(i) { this.g.chars.forEach((c, k) => $('slot' + k).classList.toggle('on', k === i)); }
+  setActive(i) { this.g.chars.forEach((c, k) => $('slot' + k).classList.toggle('on', k === i)); const el = this.el.chars; el.classList.add('show'); clearTimeout(this._chT); this._chT = setTimeout(() => el.classList.remove('show'), 2600); }
   update(dt) {
     if (this.g.combat.hurtFlash > 0) this.g.combat.hurtFlash -= dt; $('hurt').style.opacity = Math.max(0, this.g.combat.hurtFlash || 0) * 2 + (this.g.active.hp < 30 && this.g.active.hp > 0 ? 0.35 : 0);
     this.t -= dt; this.drawMinimap(); if (this.bigOpen) this.drawBig(); if (this.g.combat.toastT > 0) this.g.combat.toastT -= dt;
@@ -140,7 +149,7 @@ class HUD {
     } else if (!hint && ch.state === 'vehicle' && Math.abs(ch.vehicle.speed) > 4) hint = '';
     this.el.hint.style.display = hint ? 'block' : 'none'; this.el.hint.textContent = hint;
     const r = g.renderer.info.render, [ga, gb] = g.animals.counts(), act = g.cars.active();
-    this.el.perf.innerHTML = `${g.fps.toFixed(0)} fps · ${r.calls} draws · ${(r.triangles / 1e6).toFixed(2)}M tris<br>peds ${g.peds.activeCount()} · cars ${act.length} (${act.filter((c) => c.mode === 'traffic').length} moving) · animals ${ga} · birds ${gb}<br>world ${w.data.source} · ${w.buildingCount || 0} bldgs · ${w.edges.length} road edges`;
+    if (document.body.classList.contains('dbg')) this.el.perf.innerHTML = `${g.fps.toFixed(0)} fps · ${r.calls} draws · ${(r.triangles / 1e6).toFixed(2)}M tris<br>peds ${g.peds.activeCount()} · cars ${act.length} (${act.filter((c) => c.mode === 'traffic').length} moving) · animals ${ga} · birds ${gb}<br>world ${w.data.source} · ${w.buildingCount || 0} bldgs · ${w.edges.length} road edges`;
   }
   drawMinimap() {
     const g = this.g, w = g.world, c = this.mm, T = g.camRig.targetInfo(g.active), k = w.mapScale;

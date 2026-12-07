@@ -23,6 +23,13 @@ const Models = {
       try { fem.retargeted = {}; for (const name of ['Idle', 'Walk', 'Run']) if (this.clips[name]) fem.retargeted[name] = retargetMixamo(sold, fem, this.clips[name]); }
       catch (e) { console.warn('retarget failed', e); fem.retargeted = null; }
     }
+    // Ready Player Me male locomotion, authored for this exact skeleton (no retargeting → arms clear the body)
+    const ANIMS = { Idle: 'M_Standing_Idle_001', Walk: 'M_Walk_001', Jog: 'M_Jog_001', Run: 'M_Run_001', Fall: 'M_Falling_Idle_002' }, rpm = {};
+    await Promise.all(Object.entries(ANIMS).map(([k, f]) => loader.loadAsync(`assets/anim/${f}.glb`).then((g) => { const c = g.animations[0]; if (!c) return;
+      c.tracks = c.tracks.filter((t) => !t.name.endsWith('.position') || t.name === 'Hips.position' || t.name.endsWith('Hips.position'));
+      for (const t of c.tracks) if (t.name.endsWith('Hips.position')) { const v = t.values, x0 = v[0], z0 = v[2]; for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 2] = z0; } }
+      c.name = k; rpm[k] = c; }).catch((e) => console.warn('anim failed', f, e))));
+    if (this.gltf.yll && rpm.Idle && rpm.Walk && rpm.Run) this.gltf.yll.rpm = rpm;
     const yll = this.gltf.yll; // Ready Player Me avatar: Mixamo bone names without the prefix
     if (sold && yll) {
       try { yll.retargeted = {}; for (const name of ['Idle', 'Walk', 'Run']) if (this.clips[name]) yll.retargeted[name] = retargetMixamo(sold, yll, this.clips[name], 30, (n) => 'mixamorig' + n); }
@@ -70,28 +77,46 @@ let BEND_SIGN = 1; // +1: positive angle about +X swings a limb backwards (calib
 
 // ---- skinned human rig with the same animate(state, dt) contract as the primitive rigs ----
 function makeSkinnedHuman(kind, tint = null) {
-  const useYll = kind === 'male' && Models.gltf.yll && Models.gltf.yll.retargeted;
+  const useYll = kind === 'male' && Models.gltf.yll && (Models.gltf.yll.rpm || Models.gltf.yll.retargeted);
   const g = useYll ? Models.gltf.yll : Models.gltf[kind]; if (!g) return null;
-  const clips = kind === 'female' || useYll ? g.retargeted : { Idle: Models.clips.Idle, Walk: Models.clips.Walk, Run: Models.clips.Run };
+  const clips = useYll ? (g.rpm || g.retargeted) : kind === 'female' ? g.retargeted : { Idle: Models.clips.Idle, Walk: Models.clips.Walk, Run: Models.clips.Run };
   if (!clips || !clips.Walk) return null;
   const model = SkeletonUtils.clone(g.scene);
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body); body.add(model);
   model.rotation.y = kind === 'male' && !useYll ? Math.PI : 0; // Soldier faces -Z, Michelle +Z; our rigs face +Z
   model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
-    if (tint && (!useYll || /Outfit/.test(o.name))) { o.material = o.material.clone(); o.material.color.multiply(useYll ? tint.clone().multiplyScalar(1.15) : tint); } } });
-  if (useYll) { // modern look: no cowboy hat, short dark hair, dark suit
+    if (tint && !useYll) { o.material = o.material.clone(); o.material.color.multiply(tint); } } });
+  if (useYll) { // Yll: clean-shaven, black leather long coat, dark jeans, short textured hair
     let head = null; model.traverse((o) => { if (o.isBone && o.name === 'Head') head = o; });
-    model.traverse((o) => { if (!o.isMesh) return; if (o.name === 'Mesh' || /Headwear/.test(o.material.name)) o.visible = false;
-      if (!tint && /Outfit_Top/.test(o.name)) { o.material = o.material.clone(); o.material.color.set('#4b5672'); }
-      if (!tint && /Outfit_Bottom/.test(o.name)) { o.material = o.material.clone(); o.material.color.set('#3c414c'); } });
+    const npc = !!tint, R = mulberry32(npc ? (tint.r * 1e4) | 0 : 7);
+    const coat = npc ? ['#5a4a3a', '#2f3b4d', '#6b6b6b', '#3d4f3a', '#7a2e2e', '#24272c'][(R() * 6) | 0] : '#2a2624', jeans = npc ? ['#2e3a52', '#3a3a3a', '#5b5346', '#1f2633'][(R() * 4) | 0] : '#27324a';
+    model.traverse((o) => { if (!o.isMesh) return; const n = o.material.name || '';
+      if (o.name === 'Mesh' || /Headwear/.test(n)) o.visible = false;
+      if (/Beard/.test(n) && (!npc || R() < 0.6)) o.visible = false;
+      if (/Outfit_Top/.test(n)) { o.material = o.material.clone(); o.material.color.set(coat); o.material.roughness = 0.42; o.material.metalness = 0.12; o.material.metalnessMap = null; o.material.roughnessMap = null; }
+      if (/Outfit_Bottom/.test(n)) { o.material = o.material.clone(); o.material.color.set(jeans); o.material.roughness = 0.85; } });
     if (head) { model.updateMatrixWorld(true); const ws = head.getWorldScale(new THREE.Vector3()).x || 1;
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.106, 20, 12, 0, TAU, 0, Math.PI * 0.6), new THREE.MeshStandardMaterial({ color: tint ? '#2b1d14' : '#1c140f', roughness: 0.9 }));
-      hair.scale.set(1 / ws * 0.93, 1 / ws * 0.95, 1 / ws * 1.07); hair.position.set(0, 0.098 / ws, -0.016 / ws); hair.castShadow = true; head.add(hair); }
+      const base = npc ? ['#2b1d14', '#120d0a', '#4a3020', '#3a3a3a'][(R() * 4) | 0] : '#17110d';
+      const tex = Models._hairTex ||= canvasTex(128, 128, (c, w2, h2) => { c.fillStyle = '#808080'; c.fillRect(0, 0, w2, h2);
+        for (let i = 0; i < 900; i++) { const x = Math.random() * w2, y = Math.random() * h2, l = 4 + Math.random() * 10, v = 90 + Math.random() * 90 | 0; c.strokeStyle = `rgb(${v},${v},${v})`; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (Math.random() - 0.5) * 3, y + l); c.stroke(); } });
+            // short hair grown from the scalp itself: copy head-mesh triangles above a hairline, push them out along the normal, same skinning
+      let hm0 = null; model.traverse((o) => { if (o.isSkinnedMesh && (o.name === 'Wolf3D_Head' || o.material.name === 'Wolf3D_Skin')) hm0 = o; });
+      if (hm0) { const G = hm0.geometry, P = G.attributes.position, N = G.attributes.normal, inv = head.matrixWorld.clone().invert().multiply(hm0.matrixWorld), v = new THREE.Vector3();
+        const ok = new Uint8Array(P.count); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(inv); const x = Math.abs(v.x), y = v.y, z = v.z;
+          ok[i] = (z > 0.03 ? y > 0.128 + (z - 0.03) * 0.25 - (x > 0.05 ? 0.012 : 0) : z > -0.04 ? y > (x > 0.066 ? 0.108 : 0.112) : y > 0.035) ? 1 : 0; }
+        const idx = G.index ? G.index.array : null, tri = []; const nT = idx ? idx.length : P.count; for (let t = 0; t < nT; t += 3) { const a = idx ? idx[t] : t, b2 = idx ? idx[t + 1] : t + 1, c2 = idx ? idx[t + 2] : t + 2; if (ok[a] && ok[b2] && ok[c2]) tri.push(a, b2, c2); }
+        const hg = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) if (G.attributes[k]) hg.setAttribute(k, G.attributes[k].clone());
+        const hp = hg.attributes.position; for (let i = 0; i < hp.count; i++) if (ok[i]) hp.setXYZ(i, hp.getX(i) + N.getX(i) * 0.0055, hp.getY(i) + N.getY(i) * 0.0055, hp.getZ(i) + N.getZ(i) * 0.0055);
+        hg.setIndex(tri); const hairMesh = new THREE.SkinnedMesh(hg, new THREE.MeshStandardMaterial({ color: base, map: tex, roughness: 0.78 }));
+        hairMesh.bind(hm0.skeleton, hm0.bindMatrix); hairMesh.castShadow = true; hairMesh.frustumCulled = false; hm0.parent.add(hairMesh); }
+    }
   }
   const mixer = new THREE.AnimationMixer(model);
-  const act = {}; for (const k of ['Idle', 'Walk', 'Run']) { act[k] = mixer.clipAction(clips[k]); act[k].play(); act[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
+  const act = {}; for (const k of Object.keys(clips)) { act[k] = mixer.clipAction(clips[k]); act[k].play(); act[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
+  // locomotion clips with their natural ground speed (m/s), blended by actual speed so the feet never slide
+  const loco = clips.Jog ? [['Walk', 1.67], ['Jog', 3.6], ['Run', 5.79]] : [['Walk', 1.5], ['Run', 4.0]];
   const bones = {}; model.traverse((o) => { if (o.isBone) bones[o.name.replace('mixamorig', '').replace(':', '')] = o; });
-  const rig = { kind: 'human', skinned: true, root, body, model, mixer, act, bones, ph: 0, punchT: 0, w: { Idle: 1, Walk: 0, Run: 0 } };
+  const rig = { kind: 'human', skinned: true, root, body, model, mixer, act, bones, ph: 0, punchT: 0, w: Object.fromEntries(Object.keys(act).map((k) => [k, k === 'Idle' ? 1 : 0])) };
   const q = new THREE.Quaternion(), qW = new THREE.Quaternion(), qP = new THREE.Quaternion(), qR = new THREE.Quaternion(), aW = new THREE.Vector3();
   const AX = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
   // rotate a bone about an axis given in the character's own frame (+X = character's left, +Y up, +Z forward)
@@ -110,28 +135,34 @@ function makeSkinnedHuman(kind, tint = null) {
     L.getWorldPosition(vB); H.getWorldPosition(vC); vE.copy(vA).addScaledVector(vD, d); rotWorld(L, vC.clone().sub(vB).normalize(), vE.sub(vB).normalize()); };
   const F = new THREE.Vector3(), Rt = new THREE.Vector3(), Up = new THREE.Vector3(0, 1, 0), S = new THREE.Vector3(), Tg = new THREE.Vector3(), Pl = new THREE.Vector3();
   const frame = (yaw) => { F.set(Math.sin(yaw), 0, Math.cos(yaw)); Rt.set(-Math.cos(yaw), 0, Math.sin(yaw)); };
+  // palm centre and hand axes (fingers forward f, knuckle line toward the thumb s) for holding things
+  const hA = new THREE.Vector3(), hB = new THREE.Vector3(), hC = new THREE.Vector3();
+  rig.handFrame = (o) => { const H = bones.RightHand, M = bones.RightHandMiddle1, I = bones.RightHandIndex1, P = bones.RightHandPinky1; if (!H || !M || !I || !P) return false;
+    H.getWorldPosition(hA); M.getWorldPosition(hB); o.f.subVectors(hB, hA); o.p.copy(hA).addScaledVector(o.f, 0.75); o.f.normalize();
+    I.getWorldPosition(hB); P.getWorldPosition(hC); o.s.subVectors(hB, hC).normalize(); return true; };
+  rig.gripPos = (out) => { const H = bones.RightHand, M = bones.RightHandMiddle1; if (!H) return out; H.getWorldPosition(hA); if (M) { M.getWorldPosition(hB); out.copy(hA).lerp(hB, 0.75); } else out.copy(hA); return out; };
   rig.handPos = (out) => { const b = bones.RightHand; return b ? b.getWorldPosition(out) : out.set(root.position.x, root.position.y + 1.2, root.position.z); };
   rig.animate = (s, dt) => {
     const sp = s.speed || 0, mode = s.mode || 'idle';
     body.rotation.set(0, 0, 0); body.position.set(0, 0, 0);
-    let tw = { Idle: 1, Walk: 0, Run: 0 }, rate = 1;
+    const tw = {}; for (const k in act) tw[k] = 0; tw.Idle = 1; let rate = 1;
     if (mode === 'walk' || mode === 'crouch' || mode === 'climb') {
-      // clip playback is driven by real ground speed so feet don't slide (walk ≈ 1.5 m/s, run ≈ 4.0 m/s natural)
-      if (sp < 0.15 && mode !== 'climb') tw = { Idle: 1, Walk: 0, Run: 0 };
-      else if (mode === 'climb') { tw = { Idle: 0, Walk: 1, Run: 0 }; rate = 1; }
-      else { const k = smooth(2.2, 3.4, sp), wIdle = sp < 0.6 ? 1 - sp / 0.6 : 0; tw = { Idle: wIdle, Walk: (1 - k) * (1 - wIdle), Run: k * (1 - wIdle) };
-        rate = k > 0.5 ? clamp(sp / 4.0, 0.8, 1.75) : clamp(sp / 1.5, 0.6, 1.6); }
-    } else if (mode === 'air' || mode === 'vault') { tw = { Idle: 0, Walk: 0, Run: 1 }; rate = 0.25; }
-    else if (mode === 'roll') { tw = { Idle: 0, Walk: 0, Run: 1 }; rate = 0.6; }
-    else if (mode === 'ride') { tw = { Idle: 1, Walk: 0, Run: 0 }; }
-    for (const k in tw) { rig.w[k] = damp(rig.w[k], tw[k], 10, dt); act[k].setEffectiveWeight(rig.w[k]); act[k].timeScale = rate; }
+      if (sp < 0.15 && mode !== 'climb') { /* idle */ }
+      else if (mode === 'climb') { tw.Idle = 0; tw.Walk = 1; }
+      else { // blend the two locomotion clips that bracket the speed; play them at speed / their natural speed
+        const wIdle = sp < 0.6 ? 1 - sp / 0.6 : 0; let i = 0; while (i < loco.length - 2 && sp > loco[i + 1][1]) i++;
+        const [ka, va] = loco[i], [kb, vb] = loco[i + 1], k = clamp((sp - va) / (vb - va), 0, 1), ks = k * k * (3 - 2 * k);
+        tw.Idle = wIdle; tw[ka] = (1 - ks) * (1 - wIdle); tw[kb] = ks * (1 - wIdle); rate = clamp(sp / (va + (vb - va) * ks), 0.55, 1.6); }
+    } else if (mode === 'air' || mode === 'vault') { tw.Idle = 0; if (act.Fall) tw.Fall = 1; else { tw.Run = 1; rate = 0.25; } }
+    else if (mode === 'roll') { tw.Idle = 0; tw.Run = 1; rate = 0.6; }
+    for (const k in tw) { rig.w[k] = damp(rig.w[k], tw[k], 10, dt); act[k].setEffectiveWeight(rig.w[k]); act[k].timeScale = k === 'Idle' || k === 'Fall' ? 1 : rate; }
     mixer.update(dt); root.updateMatrixWorld(true);
     // procedural overlays on top of the clips (world-space, so they work on every skeleton)
     if (mode === 'walk' && sp > 2) { body.rotation.z = -(s.lean || 0); body.rotation.x = smooth(4, 7.5, sp) * 0.12; }
     if (mode === 'roll') { body.rotation.x = (s.t || 0) * TAU; body.position.y = 0.5 * Math.sin((s.t || 0) * Math.PI); }
     else if (mode === 'down') { body.rotation.x = -Math.PI / 2; body.position.y = 0.15; }
     else if (mode === 'cower') { body.position.y = -0.35; bend('Spine', BEND_SIGN * 0.9); bend('LeftUpLeg', -BEND_SIGN * 1.4); bend('LeftLeg', BEND_SIGN * 2.0); bend('RightUpLeg', -BEND_SIGN * 1.4); bend('RightLeg', BEND_SIGN * 2.0); bend('LeftArm', -BEND_SIGN * 2.2); bend('RightArm', -BEND_SIGN * 2.2); }
-    else if (mode === 'air') { bend('LeftUpLeg', -BEND_SIGN * 0.6); bend('LeftLeg', BEND_SIGN * 0.9); bend('RightUpLeg', -BEND_SIGN * 0.25); bend('RightLeg', BEND_SIGN * 0.5); }
+    else if (mode === 'air' && !act.Fall) { bend('LeftUpLeg', -BEND_SIGN * 0.6); bend('LeftLeg', BEND_SIGN * 0.9); bend('RightUpLeg', -BEND_SIGN * 0.25); bend('RightLeg', BEND_SIGN * 0.5); }
     else if (mode === 'climb') { bend('LeftArm', 1.2, AX.z); bend('RightArm', -1.2, AX.z); }
     else if (mode === 'ride' || mode === 'sit') {
       const cr = s.crank || 0, a = s.motor ? 0 : Math.sin(cr) * 0.35;
