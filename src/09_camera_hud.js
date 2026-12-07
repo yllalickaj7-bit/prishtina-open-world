@@ -10,6 +10,7 @@ const CAM_CFG = {
   pelicanGround: { dist: 3.0, pivot: 0.8, lag: 12, auto: false, fov: 62 },
   pelicanAir: { dist: 7.5, pivot: 0.7, lag: 5, auto: true, fov: 68 },
   dogbike: { dist: 4.0, pivot: 1.25, lag: 8, auto: true, fov: 64 },
+  penguin: { dist: 2.8, pivot: 0.6, lag: 14, auto: false, fov: 64 },
   bike: { dist: 4.6, pivot: 1.55, lag: 8, auto: true, fov: 64 },
   car: { dist: 7.6, pivot: 1.7, lag: 6, auto: true, fov: 64 },
 };
@@ -79,7 +80,7 @@ class CameraRig {
 }
 
 // ---------------- HUD ----------------
-const CHAR_ICONS = { male: '🧔', female: '👩', cat: '🐈', pelican: '🐦', dogbike: '🐕' };
+const CHAR_ICONS = { male: '🧔', female: '👩', cat: '🐈', pelican: '🐦', dogbike: '🐕', penguin: '🐧' };
 class HUD {
   constructor(game) {
     this.g = game; this.t = 0; this.el = {}; for (const id of ['h-district', 'h-street', 'h-clock', 'h-geo', 'h-speed', 'h-mode', 'h-extra', 'hint', 'perf', 'chars']) this.el[id] = $(id);
@@ -89,7 +90,7 @@ class HUD {
   }
   setActive(i) { this.g.chars.forEach((c, k) => $('slot' + k).classList.toggle('on', k === i)); }
   update(dt) {
-    this.t -= dt; this.drawMinimap(); if (this.bigOpen) this.drawBig();
+    this.t -= dt; this.drawMinimap(); if (this.bigOpen) this.drawBig(); if (this.g.combat.toastT > 0) this.g.combat.toastT -= dt;
     if (this.t > 0) return; this.t = 0.12;
     const g = this.g, ch = g.active, T = g.camRig.targetInfo(ch), w = g.world;
     this.el['h-district'].textContent = w.districtAt(T.x, T.z);
@@ -106,12 +107,22 @@ class HUD {
     else if (ch.type === 'pelican') { mode = ch.state === 'air' ? 'flying' : 'waddling'; extra = ch.state === 'air' ? `Alt ${Math.round(ch.pos.y - w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y, 0.6, true))} m AGL` : (IS_TOUCH ? 'Tap TAKE OFF' : 'Space to take off'); }
     else if (ch.type === 'cat') { mode = ch.stealth ? 'stealth' : 'prowling'; if (ch.charge > 0) extra = `Leap ${Math.round(ch.charge / 0.6 * 100)}%`; }
     else if (ch.state === 'climb') mode = 'climbing';
+    if (ch.type === 'penguin') mode = ch.state === 'slide' ? 'belly-sliding' : 'waddling';
+    if (ch.jet && ch.jet.on) extra = `🚀 Jetpack ${Math.round(ch.jet.fuel * 100)}%`;
+    if (g.net) extra += (extra ? ' · ' : '') + `🌐 ${g.net.status === 'online' ? g.net.remotes.size + 1 + ' online' : g.net.status}`;
     this.el['h-mode'].textContent = 'km/h · ' + mode; this.el['h-extra'].textContent = extra;
+    const cb = g.combat, slot = cb.current(ch), def = slot ? WEAPONS[slot.id] : null;
+    $('w-hp').firstChild.style.width = Math.max(0, ch.hp) + '%';
+    $('w-name').textContent = ch.hp <= 0 ? '☠ Respawning…' : def ? `${def.icon} ${def.name}` : (ch.type === 'cat' && ch.inv.length ? '🔒 In the locker (X)' : '👊 Unarmed');
+    $('w-sub').textContent = def && def.kind === 'gun' ? (ch.reloadT > 0 ? 'Reloading…' : `${slot.ammo} / ${def.mag}`) : ch.inv.length ? `${ch.inv.length} item(s) · X switch · G drop` : 'Walk over glowing weapons to pick them up';
+    $('crosshair').style.display = def && def.kind === 'gun' && !IS_TOUCH ? 'block' : 'none';
+    if (cb.toastT > 0) { $('toast').style.display = 'block'; $('toast').textContent = cb.lastToast; } else $('toast').style.display = 'none';
+    cb.feed = cb.feed.filter((f) => (f.life -= 0.12) > 0); $('feed').innerHTML = cb.feed.map((f) => `<div>${f.t.replace(/[<>&]/g, '')}</div>`).join('');
     // context hint
     let hint = ch.hint || '';
     if (!hint && (ch.type === 'male' || ch.type === 'female') && ch.state !== 'vehicle' && ch.state !== 'bike') {
-      const car = g.cars.nearest(ch.pos.x, ch.pos.z, 3.5), bk = g.racks.nearest(ch.pos.x, ch.pos.z, 2.5);
-      if (car) hint = `E — ${car.mode === 'traffic' ? 'carjack' : 'get in'} car`; else if (bk) hint = 'E — ride bicycle';
+      const car = g.cars.nearest(ch.pos.x, ch.pos.z, 3.5), bk = g.racks.nearest(ch.pos.x, ch.pos.z, 2.5), mo = g.motos.nearest(ch.pos.x, ch.pos.z, 2.6);
+      if (mo) hint = 'E — ride motorbike'; else if (car) hint = `E — ${car.mode === 'traffic' ? 'carjack' : 'get in'} car`; else if (bk) hint = 'E — ride bicycle';
     } else if (!hint && ch.state === 'vehicle' && Math.abs(ch.vehicle.speed) > 4) hint = '';
     this.el.hint.style.display = hint ? 'block' : 'none'; this.el.hint.textContent = hint;
     const r = g.renderer.info.render, [ga, gb] = g.animals.counts(), act = g.cars.active();
@@ -179,14 +190,15 @@ class AudioFX {
   crash(s) { this.burst(0.5, 1200, 0.4 + s * 0.5); }
   horn(d = 0.5) { this.tone(392, d, 'square', 0.12); this.tone(494, d, 'square', 0.08); }
   bell() { this.tone(1800, 0.25, 'sine', 0.15); setTimeout(() => this.tone(1800, 0.3, 'sine', 0.12), 120); }
+  gun(v = 1) { if (!this.ctx) return; this.burst(0.18, 2600, 0.55 * v); this.tone(110, 0.12, 'square', 0.2 * v, -60); }
   bark() { this.tone(480, 0.09, 'sawtooth', 0.14, -200); }
   flap() { this.burst(0.12, 700, 0.18); }
   flutter() { for (let i = 0; i < 4; i++) setTimeout(() => this.burst(0.08, 1400, 0.12), i * 60); }
   update(game) {
     if (!this.ctx) return; const a = this.ctx.currentTime, ch = game.active, T = game.camRig.targetInfo(ch);
-    const inCar = ch.state === 'vehicle', sp = T.speed;
+    const moto = ch.state === 'bike' && ch.bike && ch.bike.motor, inCar = ch.state === 'vehicle' || moto, sp = T.speed, vs = ch.state === 'vehicle' ? Math.abs(ch.vehicle.speed) : moto ? Math.abs(ch.bike.v) : 0;
     this.engine.g.gain.setTargetAtTime(inCar ? 0.06 + Math.min(0.06, sp * 0.002) : 0, a, 0.1);
-    this.engine.o.frequency.setTargetAtTime(38 + (inCar ? Math.abs(ch.vehicle.speed) % 14 * 6 + Math.abs(ch.vehicle.speed) * 1.5 : 0), a, 0.08);
+    this.engine.o.frequency.setTargetAtTime(38 + (inCar ? vs % 14 * (moto ? 9 : 6) + vs * (moto ? 2.2 : 1.5) : 0), a, 0.08);
     this.wind.g.gain.setTargetAtTime(Math.min(0.5, sp * sp * 0.0006) * (ch.type === 'pelican' || inCar ? 1 : 0.5), a, 0.2);
     this.city.g.gain.setTargetAtTime(0.06 + (1 - game.env.night) * 0.05, a, 0.5);
     this.rain.g.gain.setTargetAtTime(game.env.w.rain * 0.12, a, 0.5);

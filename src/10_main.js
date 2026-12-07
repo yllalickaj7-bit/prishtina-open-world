@@ -17,8 +17,9 @@ class Game {
   }
   async build(gkey) {
     await Models.load((t) => setStatus(t));
-    this.world = new World(this.scene);
-    await this.world.build(this.data, this.quality, (t) => setStatus(t), !!gkey);
+    this.world = new World(this.scene); this.staticRigs = []; this.pendingPickups = [];
+    this.spawnAt = (s, o) => [-0.67 * s + 0.74 * o, 0.74 * s + 0.67 * o];
+    await this.world.build(this.data, this.quality, (t) => setStatus(t), !!gkey, () => { this.interiors = buildInteriors(this.world, this); });
     if (gkey) {
       const pt = new PhotorealTiles(this, gkey);
       try { this.photo = pt; await pt.init((t) => setStatus(t)); this.world.setPhotoreal(pt);
@@ -28,7 +29,7 @@ class Game {
         if (pt.holder) this.scene.remove(pt.holder); try { pt.tiles && pt.tiles.dispose(); } catch (e) { /* ignore */ }
         setStatus('Google Earth 3D unavailable: ' + err.message + ' — building the offline city instead…');
         this.photoError = err.message; this.world.dispose(); this.world = new World(this.scene);
-        await this.world.build(this.data, this.quality, () => {}, false);
+        this.staticRigs = []; this.pendingPickups = []; await this.world.build(this.data, this.quality, () => {}, false, () => { this.interiors = buildInteriors(this.world, this); });
       }
     }
     setStatus('Spawning city life…'); await new Promise((r) => setTimeout(r, 0));
@@ -42,21 +43,25 @@ class Game {
     const yaw0 = Math.atan2(-ax, -az);
     const mk = (id, name, type, rig, s, o) => { const [x, z] = at(s, o); const c = new Character(id, name, type, rig, x, z, yaw0); this.scene.add(rig.root); return c; };
     this.chars = [
-      mk(0, 'Arben', 'male', makeSkinnedHuman('male') || makeHuman({ skin: '#e0ac69', shirt: '#1f4e8c', pants: '#2d2d2d', hair: '#2b1d14' }), 12, 3),
-      mk(1, 'Drita', 'female', makeSkinnedHuman('female') || makeHuman({ skin: '#f1c27d', shirt: '#c0392b', pants: '#1f2a44', hair: '#5a3825', female: true }), 12, -3),
-      mk(2, 'Mici', 'cat', makeCat(), 15, 0.5),
-      mk(3, 'Peli', 'pelican', makeSkinnedBird() || makePelican(), 18, 4.5),
-      mk(4, 'Rex', 'dogbike', makeDogOnBike(), 20, -4),
+      mk(0, 'Yll', 'male', makeSkinnedHuman('male') || makeHuman({ skin: '#e0ac69', shirt: '#1f4e8c', pants: '#2d2d2d', hair: '#2b1d14' }), 12, 3),
+      mk(1, 'Teuta Selimi', 'female', makeSkinnedHuman('female') || makeHuman({ skin: '#f1c27d', shirt: '#c0392b', pants: '#1f2a44', hair: '#5a3825', female: true }), 12, -3),
+      mk(2, 'Stitch', 'cat', makeCat(), 15, 0.5),
+      mk(3, 'Blerjon', 'pelican', makeSkinnedBird() || makePelican(), 18, 4.5),
+      mk(4, 'Maxi', 'dogbike', makeDogOnBike(), 20, -4),
+      mk(5, 'Pingo', 'penguin', makePenguin(), 16, -2.5),
     ];
     for (const c of this.chars) c.pos.y = this.world.groundAt(c.pos.x, c.pos.z, c.pos.y + 1, 0.55, true);
     { const [hx, hz] = at(26, 6); this.heroCar = this.cars.addHero(makeHeroCarVisual(), hx, hz, yaw0 + 0.5); }
-    this.peds.initSkinned(this.scene, IS_TOUCH ? 4 : this.quality === 'high' ? 18 : 12);
+    this.peds.initSkinned(this.scene, IS_TOUCH ? 6 : this.quality === 'high' ? 24 : 16);
+    this.combat = new Combat(this); for (const [id, x, z] of this.pendingPickups) this.combat.addPickup(id, x, z);
+    this.motos = new MotoFleet(this); this.minigames = new Minigames(this);
+    this.grass = this.photo ? null : new Grass(this); this.clouds = new Clouds(this.scene);
     const rex = this.chars[4]; rex.bike = new Bike(rex.rig.bike, rex.pos.x, rex.pos.z, yaw0); rex.bike.rider = rex; rex.bike.pos.y = rex.pos.y;
     this.racks.slots[0].x = at(8, -5)[0]; this.racks.slots[0].z = at(8, -5)[1]; this.racks.slots[0].yaw = yaw0 + 0.3; this.racks.refresh();
     this.activeIdx = 0; this.active = this.chars[0];
     this.camRig = new CameraRig(this.camera, this.world); this.camRig.yaw = yaw0;
     this.hud = new HUD(this); this.hud.setActive(0);
-    this.ctx = { world: this.world, game: this, particles: this.env.particles, audio: this.audio, peds: this.peds, chars: this.chars, active: this.active, camYaw: 0, time: 0, playerCar: null };
+    this.ctx = { world: this.world, game: this, particles: this.env.particles, audio: this.audio, peds: this.peds, chars: this.chars, active: this.active, camYaw: 0, camPitch: 0, time: 0, playerCar: null };
     this.carInput = { thr: 0, brk: 0, steer: 0, hand: false };
     this.timer = THREE.Timer ? new THREE.Timer() : null; if (this.timer && this.timer.connect) this.timer.connect(document);
     this.last = performance.now();
@@ -80,6 +85,8 @@ class Game {
   tryEnterVehicle(ch) {
     if (ch.state === 'vehicle') return this.exitCar(ch);
     if (ch.state === 'bike') return this.exitBike(ch);
+    const moto = this.motos.nearest(ch.pos.x, ch.pos.z, 2.6);
+    if (moto && (!this.cars.nearest(ch.pos.x, ch.pos.z, 2.0))) { moto.rider = ch; ch.bike = moto; ch.state = 'bike'; ch.yaw = moto.yaw; this.audio.blip(160, 0.2); return; }
     const car = this.cars.nearest(ch.pos.x, ch.pos.z, 3.5), slot = this.racks.nearest(ch.pos.x, ch.pos.z, 2.5);
     const dc = car ? Math.hypot(car.x - ch.pos.x, car.z - ch.pos.z) - 1.2 : 99, ds = slot ? Math.hypot(slot.x - ch.pos.x, slot.z - ch.pos.z) : 99;
     if (car && dc <= ds) {
@@ -106,7 +113,7 @@ class Game {
     c.mode = Math.hypot(c.vx, c.vz) > 0.5 ? 'loose' : 'parked'; c.inp = null; ch.vehicle = null; ch.state = 'ground'; ch.rig.root.visible = true;
   }
   exitBike(ch, thrown = false) {
-    const b = ch.bike; this.racks.dismount(b, this.scene);
+    const b = ch.bike; if (b.motor) { b.rider = null; b.v = thrown ? b.v * 0.3 : 0; } else this.racks.dismount(b, this.scene);
     ch.pos.x = b.pos.x - Math.cos(b.yaw) * 0.6; ch.pos.z = b.pos.z + Math.sin(b.yaw) * 0.6; ch.pos.y = b.pos.y + 0.1; ch.yaw = b.yaw;
     ch.vel.x = thrown ? Math.sin(b.yaw) * 4 : 0; ch.vel.z = thrown ? Math.cos(b.yaw) * 4 : 0; ch.vel.y = thrown ? 3 : 0;
     ch.bike = null; ch.state = thrown ? 'down' : 'ground'; ch.stateT = 0; ch.rig.root.rotation.z = 0; ch.rig.root.rotation.x = 0;
@@ -133,11 +140,13 @@ class Game {
   }
   // ---------- per-character update ----------
   updateChar(ch, dt, input) {
-    const ctx = this.ctx;
+    const ctx = this.ctx; const slot = this.combat ? this.combat.current(ch) : null;
+    ch.armed = !!slot; ch.armedGun = !!slot && WEAPONS[slot.id].kind === 'gun' && ch === this.active;
+    if (ch.hp <= 0) { if (ch.state !== 'vehicle' && ch.rig.animate) { ch.anim = { mode: 'down', speed: 0 }; ch.syncRig && ch.syncRig(); } return; }
     if (ch.state === 'vehicle' || ch.state === 'bike') { if (ch.hintT > 0) ch.hintT -= dt; else ch.hint = ''; }
     if (ch.state === 'vehicle') {
       const c = ch.vehicle;
-      if (input) { this.carInput.thr = Input.throttle(); this.carInput.brk = Input.brake(); this.carInput.steer = Input.move()[0]; this.carInput.hand = Input.held('jump') || Input.held('punch');
+      if (input) { this.carInput.thr = Input.throttle(); this.carInput.brk = Input.brake(); this.carInput.steer = Input.move()[0]; this.carInput.hand = Input.held('jump');
         c.inp = this.carInput; if (input.pressed('interact')) this.exitCar(ch); else if (input.pressed('horn')) { this.audio.horn(0.4); this.onShout(c); } }
       else c.inp = null;
       if (ch.vehicle) { ch.pos.x = c.x; ch.pos.y = c.y; ch.pos.z = c.z; ch.yaw = c.yaw; ch.vel.x = c.vx; ch.vel.z = c.vz; }
@@ -145,11 +154,11 @@ class Game {
     }
     if (ch.state === 'bike') {
       const b = ch.bike;
-      updateBike(b, dt, input, ctx, { vmax: 8.5, hardVmax: 12, onCrash: () => { this.exitBike(ch, true); this.shake(0.4); } });
+      updateBike(b, dt, input, ctx, b.motor ? { vmax: 36, hardVmax: 48, onCrash: () => { this.exitBike(ch, true); this.shake(0.6); } } : { vmax: 8.5, hardVmax: 12, onCrash: () => { this.exitBike(ch, true); this.shake(0.4); } });
       if (!ch.bike) return;
       poseBike(b); ch.pos.x = b.pos.x; ch.pos.y = b.pos.y; ch.pos.z = b.pos.z; ch.yaw = b.yaw; ch.vel.x = Math.sin(b.yaw) * b.v; ch.vel.z = Math.cos(b.yaw) * b.v;
       ch.rig.root.position.set(b.pos.x, b.pos.y, b.pos.z); ch.rig.root.rotation.set(0, b.yaw, -b.lean);
-      ch.anim = { mode: 'ride', speed: b.v, crank: b.crankA };
+      ch.anim = { mode: 'ride', speed: b.v, crank: b.crankA, motor: !!b.motor, aim: !!ch.armedGun };
       if (input && input.pressed('interact')) { if (Math.abs(b.v) < 5) this.exitBike(ch); else { ch.hint = 'Slow down to hop off'; ch.hintT = 1.5; } }
       return;
     }
@@ -161,7 +170,7 @@ class Game {
       if (Math.abs(b.v) > 3) this.peds.carSweep({ x: b.pos.x, z: b.pos.z, vx: ch.vel.x * 0.4, vz: ch.vel.z * 0.4, yaw: b.yaw }, ctx);
       return;
     }
-    updateFooted(ch, dt, input, ctx, ch.type === 'cat' ? CAT_P : ch.type === 'female' ? HUMAN_F : HUMAN_M);
+    updateFooted(ch, dt, input, ctx, ch.type === 'cat' ? CAT_P : ch.type === 'penguin' ? PENGUIN_P : ch.type === 'female' ? HUMAN_F : HUMAN_M);
   }
   frame() {
     const now = performance.now(); let dt;
@@ -176,11 +185,11 @@ class Game {
     if (Input.pressed('time')) this.env.timeLapse = !this.env.timeLapse;
     if (Input.pressed('hourUp')) this.env.hour += 1; if (Input.pressed('hourDown')) this.env.hour -= 1;
     if (Input.pressed('weather')) this.env.cycleWeather();
-    for (let i = 0; i < 5; i++) if (Input.pressed('c' + (i + 1))) this.switchTo(i);
-    if (Input.pressed('next')) this.switchTo((this.activeIdx + 1) % 5);
-    if (Input.pressed('prev')) this.switchTo((this.activeIdx + 4) % 5);
+    const NC = this.chars.length; for (let i = 0; i < NC; i++) if (Input.pressed('c' + (i + 1))) this.switchTo(i);
+    if (Input.pressed('next')) this.switchTo((this.activeIdx + 1) % NC);
+    if (Input.pressed('prev')) this.switchTo((this.activeIdx + NC - 1) % NC);
     if (!this.paused && !this.hud.bigOpen) {
-      this.time += dt; this.ctx.time = this.time; this.ctx.camYaw = this.camRig.yaw;
+      this.time += dt; this.ctx.time = this.time; this.ctx.camYaw = this.camRig.yaw; this.ctx.camPitch = this.camRig.pitch;
       // fixed-step character physics (physics-tuning: stable integration at 60 Hz)
       const steps = Math.max(1, Math.ceil(dt / (1 / 60))), sdt = dt / steps;
       if (this.pendingTP) { const P = this.pendingTP; P.t += dt; const y = this.photo.rawDown(P.x, P.z, 3000);
@@ -189,10 +198,12 @@ class Game {
       if (this.photo) { this.rackT = (this.rackT || 0) - dt; if (this.rackT <= 0) { this.rackT = 2; this.racks.refresh(); } }
       for (let s = 0; s < steps; s++) {
         for (const ch of this.chars) if (!(this.pendingTP && ch === this.active)) this.updateChar(ch, sdt, ch === this.active ? Input : null);
-        if (s === 0) Input.edge.clear(), Input.gpEdge.clear(), Input.touch.edge.clear();
+        if (s === 0) { this.combat.update(sdt); this.minigames.update(sdt); Input.edge.clear(); Input.gpEdge.clear(); Input.touch.edge.clear(); }
       }
       for (const ch of this.chars) if (ch.state !== 'vehicle' && ch.state !== 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
       for (const ch of this.chars) if (ch.state === 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
+      for (const r of this.staticRigs) r.animate({ mode: 'idle', speed: 0 }, dt);
+      this.motos.update(dt);
       const T = this.camRig.targetInfo(this.active), focus = { x: T.x, y: T.y, z: T.z };
       this.ctx.playerCar = this.active.state === 'vehicle' ? this.active.vehicle : null;
       this.cars.update(dt, this.time, this.ctx, focus);
@@ -202,6 +213,8 @@ class Game {
       this.camRig.update(dt, this.active, Input);
       if (this.photo) { this.photo.update(dt); this.attrT = (this.attrT || 0) - dt; if (this.attrT <= 0) { this.attrT = 1; const el = $('gattr'); el.style.display = 'flex'; el.innerHTML = '<b style="font:700 12px system-ui">Google</b> ' + this.photo.attribution().replace(/[<>&]/g, ''); } }
       if (this.touch) this.touch.update(dt);
+      if (this.grass) this.grass.update(dt); this.clouds.update(dt, this.env, this.camera);
+      if (this.net) this.net.update(dt);
       this.audio.update(this);
     }
     this.hud.update(dt);
@@ -216,6 +229,7 @@ class Game {
   const params = new URLSearchParams(location.search);
   if (IS_TOUCH) document.body.classList.add('touch');
   const sel = $('sel-quality'); sel.value = params.get('q') || (IS_TOUCH ? 'low' : 'med');
+  try { $('nick').value = localStorage.getItem('pow-nick') || ''; } catch (e) { /* ignore */ }
   const keyEl = $('gkey'); try { keyEl.value = params.get('gkey') || localStorage.getItem('pow-gkey') || ''; } catch (e) { /* storage blocked */ }
   let fileData = null;
   const btn = $('btn-play');
@@ -241,6 +255,8 @@ class Game {
       if (!data) data = bakedWorldData();
       const game = new Game(sel.value, data);
       window.__game = game; game.audio.init(); await game.build(gkey);
+      const nick = ($('nick').value || '').trim() || 'Lojtar' + ((Math.random() * 900 + 100) | 0); try { localStorage.setItem('pow-nick', nick); } catch (e) { /* ignore */ }
+      if ($('mp').checked) { game.net = new Net(game, nick, params.get('room') || 'prishtina', params.get('netUrl') || undefined); addEventListener('beforeunload', () => game.net.leave()); }
       $('start').style.display = 'none'; document.body.classList.add('playing'); game.start();
       if (IS_TOUCH) game.touch = new TouchControls(game);
       else try { $('game').requestPointerLock(); } catch (e) { /* user can click */ }

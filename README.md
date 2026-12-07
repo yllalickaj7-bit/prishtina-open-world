@@ -6,6 +6,12 @@ Browser game, deployed at https://prishtina-open-world.vercel.app. `index.html` 
 Paste a Google Maps Platform API key with the **Map Tiles API** enabled on the start screen (stored only in that browser). The Google mesh then becomes both the visuals and the collision world: player characters, the driven car, the camera and the pelican raycast against it (BVH-accelerated); NPCs and traffic use a ground-height cache sampled from it. Tiles always stream live — Google's terms don't allow pre-downloading them — and the attribution is shown on screen. Restrict the key to HTTP referrer `prishtina-open-world.vercel.app/*`.
 `local:<url-to-tileset.json>` in the key field streams any other geo-referenced 3D Tiles set instead (see `test/tiles/`).
 
+## Multiplayer
+Online play uses a Supabase Realtime broadcast channel (no database tables). Everyone on the same room (`?room=name`, default `prishtina`) sees each other, their vehicles and shots; the shooter decides hits and the victim applies damage. `test/mock_realtime.mjs` is a local relay for testing (`?netUrl=ws://127.0.0.1:8899/socket`). Free-tier Supabase limits message volume, so very large lobbies need a paid plan or a dedicated game server.
+
+## Gameplay systems
+Weapons (pistol, AK, shotgun, knife, hammer, bat, ball) with pickups, inventory, aiming along the camera, NPC deaths and respawns, player health and respawn; jetpack; motorbikes; enterable café, armoury and gallery; street race and Stitch's pigeon hunt; wind-blown grass and a moving cloud layer.
+
 ## Real streets
 With "Real streets from OpenStreetMap" ticked, the game downloads Prishtina's road network (and building footprints when not in Google mode) from the Overpass API on first load and caches it in the browser.
 

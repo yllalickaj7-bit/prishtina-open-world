@@ -3,9 +3,10 @@
 // reactions), ground animals (dogs/cats), and pigeon flocks (boids).
 // All agents live in fixed pools and are recycled in a ring around the player.
 // ============================================================================
-const PED_SHIRTS = ['#c0392b', '#2c3e50', '#27ae60', '#f1c40f', '#ecf0f1', '#8e44ad', '#2980b9', '#d35400', '#7f8c8d', '#16a085', '#e84393', '#34495e', '#b8860b', '#f5f5dc'];
-const PED_PANTS = ['#1f2a44', '#2d2d2d', '#4b3b2a', '#5d6d7e', '#1b4f72', '#6e2c00', '#3d3d3d'];
-const PED_SKIN = ['#f1c27d', '#e0ac69', '#c68642', '#ffdbac', '#d4a373', '#8d5524'];
+const PED_SHIRTS = ['#c0392b', '#2c3e50', '#27ae60', '#f1c40f', '#ecf0f1', '#8e44ad', '#2980b9', '#d35400', '#7f8c8d', '#16a085', '#e84393', '#34495e', '#b8860b', '#f5f5dc', '#111111', '#5b3a29', '#a3b18a', '#d4a5a5', '#3d405b', '#e07a5f', '#81b29a', '#f2cc8f', '#264653', '#6d597a'];
+const PED_PANTS = ['#1f2a44', '#2d2d2d', '#4b3b2a', '#5d6d7e', '#1b4f72', '#6e2c00', '#3d3d3d', '#c2b280', '#556b2f', '#1a1a1a', '#7b6d8d'];
+const PED_SKIN = ['#f1c27d', '#e0ac69', '#c68642', '#ffdbac', '#d4a373', '#8d5524', '#eac086', '#c58c85'];
+const PED_HAIR = ['#1b1b1b', '#2c1e14', '#4a2f1b', '#7a4a24', '#b7884a', '#d9c08a', '#8d8d8d', '#e6e6e6', '#6b2d1a'];
 
 // fast matrix write: T(px,py,pz) · Ry(yaw) · Rx(pitch) · S(sx,sy,sz)
 function writeMat(a, o, px, py, pz, yaw, pitch, sx, sy, sz) {
@@ -29,19 +30,23 @@ class Pedestrians {
     const headG = mergeGeometries([new THREE.SphereGeometry(0.115, 10, 8).toNonIndexed(), new THREE.SphereGeometry(0.12, 10, 6, 0, TAU, 0, 1.4).translate(0, 0.03, -0.01).toNonIndexed()].map((g, i) => {
       const n = g.attributes.position.count, c = new Float32Array(n * 3).fill(i ? 0.25 : 1); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); return g; }));
     const M = (vc = false) => new THREE.MeshStandardMaterial({ roughness: 0.8, vertexColors: vc });
-    this.torso = new THREE.InstancedMesh(box(0.42, 0.6, 0.24), M(), this.n);
+    const cap = (r, l, pivotTop) => { const g = new THREE.CapsuleGeometry(r, l, 4, 10); if (pivotTop) g.translate(0, -(l / 2 + r), 0); return g; };
+    this.torso = new THREE.InstancedMesh(cap(0.19, 0.3).scale(1.12, 1, 0.68), M(), this.n);
     this.head = new THREE.InstancedMesh(headG, M(true), this.n);
-    this.legs = new THREE.InstancedMesh(box(0.15, 0.9, 0.16, true), M(), this.n * 2);
-    this.arms = new THREE.InstancedMesh(box(0.1, 0.62, 0.1, true), M(), this.n * 2);
-    this.meshes = [this.torso, this.head, this.legs, this.arms];
+    this.legs = new THREE.InstancedMesh(cap(0.075, 0.72, true), M(), this.n * 2);
+    this.arms = new THREE.InstancedMesh(cap(0.05, 0.52, true), M(), this.n * 2);
+    this.hair = new THREE.InstancedMesh(new THREE.SphereGeometry(0.128, 10, 8, 0, TAU, 0, 1.75).translate(0, 0.02, -0.012), M(), this.n);
+    this.skirt = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.17, 0.3, 0.48, 14, 1, true), new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), this.n);
+    this.meshes = [this.torso, this.head, this.legs, this.arms, this.hair, this.skirt];
     for (const m of this.meshes) { m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
     const c = new THREE.Color();
     for (let i = 0; i < this.n; i++) {
       const shirt = PED_SHIRTS[(this.R() * PED_SHIRTS.length) | 0], pants = PED_PANTS[(this.R() * PED_PANTS.length) | 0], skin = PED_SKIN[(this.R() * PED_SKIN.length) | 0];
-      this.torso.setColorAt(i, c.set(shirt)); this.head.setColorAt(i, c.set(skin));
+      this.torso.setColorAt(i, c.set(shirt)); this.head.setColorAt(i, c.set(skin)); this.hair.setColorAt(i, c.set(PED_HAIR[(this.R() * PED_HAIR.length) | 0]));
+      this.skirt.setColorAt(i, c.set(this.R() < 0.5 ? pants : PED_SHIRTS[(this.R() * PED_SHIRTS.length) | 0]));
       for (let k = 0; k < 2; k++) { this.legs.setColorAt(i * 2 + k, c.set(pants)); this.arms.setColorAt(i * 2 + k, c.set(shirt)); }
       this.p.push({ id: i, active: false, x: 0, y: 0, z: 0, yaw: 0, sp: 0, state: 0, e: null, from: 0, to: 0, s: 0, off: 0, base: 1.1 + this.R() * 0.5,
-        h: 0.92 + this.R() * 0.16, ph: this.R() * TAU, t: 0, vx: 0, vy: 0, vz: 0, fx: 0, fz: 0, lodAcc: 0, idleT: 0, pitch: 0 });
+        h: this.R() < 0.08 ? 0.62 + this.R() * 0.12 : 0.9 + this.R() * 0.18, wd: 0.88 + this.R() * 0.3, fem: this.R() < 0.5, longHair: this.R() < 0.6, ph: this.R() * TAU, t: 0, vx: 0, vy: 0, vz: 0, fx: 0, fz: 0, lodAcc: 0, idleT: 0, pitch: 0 });
     }
     for (const m of this.meshes) if (m.instanceColor) m.instanceColor.needsUpdate = true;
     this.spawnT = 0; this._o = [0, 0, 0]; this._tmp = []; this._ri = {};
@@ -63,7 +68,7 @@ class Pedestrians {
     const fwd = this.R() < 0.5; p.e = e; p.from = fwd ? e.a : e.b; p.to = fwd ? e.b : e.a; p.s = fwd ? s : e.len - s;
     p.off = this.walkOffset(e) * (e.sw > 0 || e.cls === 'service' ? (this.R() < 0.5 ? 1 : -1) : 1); p.state = 0; p.active = true;
     p.sp = p.base; const [tx, tz] = this.pathPoint(p); p.x = tx; p.z = tz; p.y = terrainH(tx, tz) + (e.sw > 0 ? 0.2 : 0.09);
-    p.pitch = 0; p.idleT = 0;
+    p.pitch = 0; p.idleT = 0; p.hp = 100; p.dead = false;
   }
   pathPoint(p) { const A = this.world.nodes[p.from], B = this.world.nodes[p.to], L = p.e.len, ux = (B.x - A.x) / L, uz = (B.z - A.z) / L;
     return [A.x + ux * p.s - uz * p.off, A.z + uz * p.s + ux * p.off, ux, uz]; }
@@ -74,7 +79,7 @@ class Pedestrians {
     const B = this.world.nodes[p.to], Af = this.world.nodes[p.from]; const lat = (p.x - Af.x) * -((B.z - Af.z) / e.len) + (p.z - Af.z) * ((B.x - Af.x) / e.len);
     p.off = e.sw > 0 ? Math.sign(lat || 1) * (e.halfW + e.sw * 0.5) : clamp(lat, -e.halfW + 1, e.halfW - 1); void A; p.state = 0;
   }
-  threat(p, x, z, dur = 3) { if (p.state === 3) return; p.state = 2; p.t = dur; const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || 1; p.fx = dx / d; p.fz = dz / d; }
+  threat(p, x, z, dur = 3) { if (p.state === 3 || p.dead) return; p.state = 2; p.t = dur; const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || 1; p.fx = dx / d; p.fz = dz / d; }
   knock(p, vx, vz, power) { p.state = 3; p.t = 3 + this.R() * 2; p.vx = vx; p.vz = vz; p.vy = 2 + power * 0.25; p.pitch = 0; }
   // broadcast: punches, horns, bells, shouts
   scare(x, z, r, dirX = 0, dirZ = 0, cone = -2) {
@@ -117,7 +122,7 @@ class Pedestrians {
         p.pitch = Math.min(Math.PI / 2, p.pitch + d * 6);
         const g = w.groundAt(p.x, p.z, p.y); if (p.y < g) { p.y = g; p.vy = 0; }
         w.collide(p, 0.3, 1.7, 0.4, this._col || (this._col = {}));
-        p.t -= d; if (p.t <= 0) { p.state = 4; p.t = 0.8; }
+        p.t -= d; if (p.t <= 0) { if (p.dead) { p.active = false; p.dead = false; } else { p.state = 4; p.t = 0.8; } }
       } else if (p.state === 4) { p.pitch = Math.max(0, p.pitch - d * 2.5); p.t -= d; if (p.t <= 0) { p.pitch = 0; this.reattach(p); } }
       else if (p.state === 2) { // flee
         const sp = 4.6; p.x += p.fx * sp * d; p.z += p.fz * sp * d; p.yaw = dampAngle(p.yaw, Math.atan2(p.fx, p.fz), 10, d);
@@ -161,7 +166,7 @@ class Pedestrians {
   // nearest pedestrians are drawn as full skinned characters; the rest stay instanced (AI/visual LOD)
   initSkinned(scene, count) {
     this.sk = []; const tints = ['#ffffff', '#cfd8ff', '#ffd9c2', '#d8ffd2', '#e9d4ff', '#fff3b0', '#c9f1ff', '#ffc9d6'];
-    for (let i = 0; i < count; i++) { const rig = makeSkinnedHuman(i % 2 ? 'female' : 'male', new THREE.Color(tints[i % tints.length])); if (!rig) break;
+    for (let i = 0; i < count; i++) { const tint = new THREE.Color(tints[i % tints.length]).offsetHSL((i * 0.137) % 1 - 0.5, 0.15, 0); const rig = makeSkinnedHuman(i % 2 ? 'female' : 'male', tint); if (!rig) break;
       rig.root.visible = false; rig.root.rotation.order = 'YXZ'; scene.add(rig.root); this.sk.push({ rig, ped: -1 }); }
   }
   assignSkinned(focus, dt) {
@@ -171,20 +176,23 @@ class Pedestrians {
     if (free.length) { const c = []; for (const p of this.p) { if (!p.active || p.sk) continue; const d = (p.x - focus.x) ** 2 + (p.z - focus.z) ** 2; if (d < R2) c.push([d, p]); }
       c.sort((a, b) => a[0] - b[0]); for (let i = 0; i < c.length && i < free.length; i++) { const p = c[i][1]; free[i].ped = p.id; p.sk = free[i]; free[i].rig.root.visible = true; } }
     for (const s of this.sk) { if (s.ped < 0) continue; const p = this.p[s.ped], r = s.rig;
-      r.root.position.set(p.x, p.y, p.z); r.root.rotation.set(0, p.yaw, 0);
+      r.root.position.set(p.x, p.y, p.z); r.root.rotation.set(0, p.yaw, 0); r.root.scale.setScalar(clamp(p.h, 0.86, 1.08));
       r.animate(p.state === 3 ? { mode: 'down' } : p.state === 4 ? { mode: 'idle', speed: 0 } : { mode: 'walk', speed: p.cur || 0 }, dt); }
   }
   render(focus, dt = 0.016) {
     this.assignSkinned(focus, dt);
-    const tA = this.torso.instanceMatrix.array, hA = this.head.instanceMatrix.array, lA = this.legs.instanceMatrix.array, aA = this.arms.instanceMatrix.array, o = this._o;
+    const tA = this.torso.instanceMatrix.array, hA = this.head.instanceMatrix.array, lA = this.legs.instanceMatrix.array, aA = this.arms.instanceMatrix.array, hrA = this.hair.instanceMatrix.array, skA = this.skirt.instanceMatrix.array, o = this._o;
     for (const p of this.p) {
       const i = p.id;
-      if (!p.active || p.sk) { writeMat(tA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(hA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0);
+      if (!p.active || p.sk) { writeMat(tA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(hA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(hrA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(skA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0);
         for (let k = 0; k < 2; k++) { writeMat(lA, (i * 2 + k) * 16, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(aA, (i * 2 + k) * 16, 0, -999, 0, 0, 0, 0, 0, 0); } continue; }
       const h = p.h, pit = -p.pitch, y0 = p.y + Math.sin(p.pitch) * 0.16, moving = (p.cur || 0) > 0.1 && p.state !== 3;
       const sw = moving ? Math.sin(p.ph) * clamp(0.3 + (p.cur || 0) / 8, 0.3, 1) : 0, bob = moving ? Math.abs(Math.cos(p.ph)) * 0.04 : 0;
-      rotYX(0, (1.2 + bob) * h, 0, p.yaw, pit, o); writeMat(tA, i * 16, p.x + o[0], y0 + o[1], p.z + o[2], p.yaw, pit, h, h, h);
+      const wd = p.wd || 1;
+      rotYX(0, (1.2 + bob) * h, 0, p.yaw, pit, o); writeMat(tA, i * 16, p.x + o[0], y0 + o[1], p.z + o[2], p.yaw, pit, h * wd, h, h * wd);
       rotYX(0, (1.62 + bob) * h, 0, p.yaw, pit, o); writeMat(hA, i * 16, p.x + o[0], y0 + o[1], p.z + o[2], p.yaw, pit, h, h, h);
+      writeMat(hrA, i * 16, p.x + o[0], y0 + o[1], p.z + o[2], p.yaw, pit, h, h * (p.longHair && p.fem ? 1.5 : 1), h * (p.longHair && p.fem ? 1.12 : 1));
+      if (p.fem && p.h > 0.8) { rotYX(0, (0.88 + bob) * h, 0, p.yaw, pit, o); writeMat(skA, i * 16, p.x + o[0], y0 + o[1], p.z + o[2], p.yaw, pit, h * wd, h, h * wd); } else writeMat(skA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0);
       for (let k = 0; k < 2; k++) {
         const side = k ? 1 : -1, s = side * sw;
         rotYX(side * 0.1 * h, (0.9 + bob) * h, 0, p.yaw, pit, o); writeMat(lA, (i * 2 + k) * 16, p.x + o[0], y0 + o[1], p.z + o[2], p.yaw, pit - s * 0.7 + (p.state === 2 ? -0.2 : 0), h, h, h);
@@ -290,6 +298,7 @@ class Animals {
       if (!f.active) continue; f.t -= dt;
       let threat = false;
       for (const ch of chars) { const d = Math.hypot(ch.pos.x - f.x, ch.pos.z - f.z); const sp = ch.state === 'vehicle' ? 0 : (ch.type === 'pelican' && ch.state === 'air' ? 20 : ch.speedH);
+        if (ch.type === 'cat' && ch.stealth) continue;
         if ((d < 7 && sp > 1.2) || (d < 3.5) || (ch.type === 'pelican' && ch.state === 'air' && d < 25)) threat = true; }
       if (ctx.playerCar && Math.hypot(ctx.playerCar.x - f.x, ctx.playerCar.z - f.z) < 12) threat = true;
       if (threat && f.state === 'ground') { f.state = 'air'; f.t = 9 + this.R() * 6; for (const b of f.birds) { b.vy = 4 + this.R() * 3; b.vx = (this.R() - .5) * 4; b.vz = (this.R() - .5) * 4; } ctx.audio && ctx.audio.flutter(); }
@@ -330,6 +339,7 @@ class Animals {
     }
     let bi = 0;
     for (const f of this.flocks) for (const b of f.birds) {
+      if (b.caught > 0) { b.caught -= 1 / 60; writeMat(bA, bi * 16, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(wA, bi * 32, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(wA, bi * 32 + 16, 0, -999, 0, 0, 0, 0, 0, 0); bi++; continue; }
       if (!f.active) { writeMat(bA, bi * 16, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(wA, bi * 32, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(wA, bi * 32 + 16, 0, -999, 0, 0, 0, 0, 0, 0); bi++; continue; }
       writeMat(bA, bi * 16, b.x, b.y, b.z, b.yaw, f.state === 'ground' ? 0 : -0.15, 1, 1, 1);
       const flap = f.state === 'ground' ? -1.35 : Math.sin(b.ph) * 0.9;

@@ -61,6 +61,8 @@ function retargetMixamo(src, dst, clip, fps = 30) {
   const out = new THREE.AnimationClip(clip.name, clip.duration, tracks); return out;
 }
 
+let BEND_SIGN = 1; // +1: positive angle about +X swings a limb backwards (calibrated by render test)
+
 // ---- skinned human rig with the same animate(state, dt) contract as the primitive rigs ----
 function makeSkinnedHuman(kind, tint = null) {
   const g = Models.gltf[kind]; if (!g) return null;
@@ -75,8 +77,13 @@ function makeSkinnedHuman(kind, tint = null) {
   const act = {}; for (const k of ['Idle', 'Walk', 'Run']) { act[k] = mixer.clipAction(clips[k]); act[k].play(); act[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
   const bones = {}; model.traverse((o) => { if (o.isBone) bones[o.name.replace('mixamorig', '').replace(':', '')] = o; });
   const rig = { kind: 'human', skinned: true, root, body, model, mixer, act, bones, ph: 0, punchT: 0, w: { Idle: 1, Walk: 0, Run: 0 } };
-  const q = new THREE.Quaternion(), ax = new THREE.Vector3(1, 0, 0);
-  const bend = (name, ang, axis = ax) => { const b = bones[name]; if (b) { q.setFromAxisAngle(axis, ang); b.quaternion.multiply(q); } };
+  const q = new THREE.Quaternion(), qW = new THREE.Quaternion(), qP = new THREE.Quaternion(), qR = new THREE.Quaternion(), aW = new THREE.Vector3();
+  const AX = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+  // rotate a bone about an axis given in the character's own frame (+X = character's left, +Y up, +Z forward)
+  const bend = (name, ang, axis = AX.x) => { const b = bones[name]; if (!b || !b.parent) return;
+    root.getWorldQuaternion(qR); aW.copy(axis).applyQuaternion(qR); q.setFromAxisAngle(aW, ang);
+    b.getWorldQuaternion(qW); b.parent.getWorldQuaternion(qP); qW.premultiply(q); b.quaternion.copy(qP.invert().multiply(qW)); b.updateMatrixWorld(true); };
+  rig.handPos = (out) => { const b = bones.RightHand; return b ? b.getWorldPosition(out) : out.set(root.position.x, root.position.y + 1.2, root.position.z); };
   rig.animate = (s, dt) => {
     const sp = s.speed || 0, mode = s.mode || 'idle';
     body.rotation.set(0, 0, 0); body.position.set(0, 0, 0);
@@ -89,18 +96,20 @@ function makeSkinnedHuman(kind, tint = null) {
     else if (mode === 'roll') { tw = { Idle: 0, Walk: 0, Run: 1 }; rate = 0.6; }
     else if (mode === 'ride') { tw = { Idle: 1, Walk: 0, Run: 0 }; }
     for (const k in tw) { rig.w[k] = damp(rig.w[k], tw[k], 10, dt); act[k].setEffectiveWeight(rig.w[k]); act[k].timeScale = rate; }
-    mixer.update(dt);
-    // procedural overlays on top of the clips
+    mixer.update(dt); root.updateMatrixWorld(true);
+    // procedural overlays on top of the clips (world-space, so they work on every skeleton)
     if (mode === 'roll') { body.rotation.x = (s.t || 0) * TAU; body.position.y = 0.5 * Math.sin((s.t || 0) * Math.PI); }
     else if (mode === 'down') { body.rotation.x = -Math.PI / 2; body.position.y = 0.15; }
-    else if (mode === 'air') { bend('LeftUpLeg', -0.5); bend('LeftLeg', 0.7); bend('RightUpLeg', -0.2); bend('RightLeg', 0.4); }
-    else if (mode === 'climb') { bend('LeftArm', -1.0, new THREE.Vector3(0, 0, 1)); bend('RightArm', 1.0, new THREE.Vector3(0, 0, 1)); }
+    else if (mode === 'air') { bend('LeftUpLeg', -BEND_SIGN * 0.6); bend('LeftLeg', BEND_SIGN * 0.9); bend('RightUpLeg', -BEND_SIGN * 0.25); bend('RightLeg', BEND_SIGN * 0.5); }
+    else if (mode === 'climb') { bend('LeftArm', 1.2, AX.z); bend('RightArm', -1.2, AX.z); }
     else if (mode === 'ride' || mode === 'sit') {
-      const cr = s.crank || 0, a = Math.sin(cr) * 0.4;
-      bend('LeftUpLeg', -1.25 - a); bend('LeftLeg', 1.3 + a * 0.8); bend('RightUpLeg', -1.25 + a); bend('RightLeg', 1.3 - a * 0.8);
-      bend('Spine', 0.35); bend('LeftArm', -0.6); bend('RightArm', -0.6); body.position.y = -0.08;
+      const cr = s.crank || 0, a = s.motor ? 0 : Math.sin(cr) * 0.35;
+      bend('Hips', 0, AX.x); bend('Spine', BEND_SIGN * 0.35);
+      bend('LeftUpLeg', -BEND_SIGN * (1.35 + a)); bend('LeftLeg', BEND_SIGN * (1.45 + a * 0.6)); bend('RightUpLeg', -BEND_SIGN * (1.35 - a)); bend('RightLeg', BEND_SIGN * (1.45 - a * 0.6));
+      bend('LeftArm', -BEND_SIGN * 0.9); bend('RightArm', -BEND_SIGN * 0.9); bend('LeftArm', -0.9, AX.z); bend('RightArm', 0.9, AX.z); body.position.y = s.motor ? -0.16 : -0.06;
     }
-    if (rig.punchT > 0) { rig.punchT -= dt; const k = Math.sin((1 - rig.punchT / 0.35) * Math.PI); bend('RightArm', -1.3 * k); bend('Spine1', -0.3 * k, new THREE.Vector3(0, 1, 0)); }
+    if (s.aim) { bend('RightArm', -BEND_SIGN * 1.35); bend('RightArm', 1.0, AX.z); bend('RightForeArm', 0, AX.x); bend('LeftArm', -BEND_SIGN * 1.1); bend('LeftArm', -0.8, AX.z); bend('Spine1', s.aimPitch || 0, AX.x); }
+    if (rig.punchT > 0) { rig.punchT -= dt; const k = Math.sin((1 - rig.punchT / 0.35) * Math.PI); bend('RightArm', -BEND_SIGN * 1.4 * k); bend('RightArm', 0.9 * k, AX.z); bend('Spine1', -0.35 * k, AX.y); }
   };
   return rig;
 }
@@ -111,7 +120,7 @@ function makeSkinnedBird() {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const mesh = g.scene.clone(true); let morph = null;
   mesh.traverse((o) => { if (o.isMesh) { o.castShadow = true; morph = o; o.material = o.material.clone(); o.material.vertexColors = true; } });
-  mesh.scale.setScalar(0.0135); mesh.rotation.y = Math.PI; mesh.position.y = 0.55; body.add(mesh);
+  mesh.scale.setScalar(0.0135); mesh.rotation.y = 0; mesh.position.y = 0.55; body.add(mesh); // Stork.glb already faces +Z
   const mixer = new THREE.AnimationMixer(mesh); const action = mixer.clipAction(g.animations[0]); action.play();
   const legs = new THREE.Group(); for (const s of [-1, 1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5), mat('#e58b3a')); l.position.set(s * 0.08, 0.27, 0); legs.add(l); } body.add(legs);
   // on the ground a folded-wing body is shown (a flying-bird mesh can't fold its wings)

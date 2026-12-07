@@ -10,6 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 const IS_TOUCH = (matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
 
 const $ = (id) => document.getElementById(id);
@@ -83,13 +84,15 @@ const setTerrainFn = (fn) => { terrainH = fn; };
 
 // ---------- input: named actions, keyboard + gamepad (input-systems skill) ----
 const BINDINGS = {
-  fwd: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
+  fwd: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'],
+  camL: ['ArrowLeft'], camR: ['ArrowRight'], camU: ['ArrowUp'], camD: ['ArrowDown'],
+  attack: ['KeyF'], nextWeapon: ['KeyX'], drop: ['KeyG'], jetpack: ['KeyJ'], minigame: ['KeyB'],
   jump: ['Space'], sprint: ['ShiftLeft', 'ShiftRight'], crouch: ['KeyC', 'ControlLeft'], interact: ['KeyE'],
   punch: ['KeyF'], horn: ['KeyQ'], map: ['KeyM'], help: ['KeyH'], next: ['Tab'], pause: ['KeyP'],
-  c1: ['Digit1'], c2: ['Digit2'], c3: ['Digit3'], c4: ['Digit4'], c5: ['Digit5'],
+  c1: ['Digit1'], c2: ['Digit2'], c3: ['Digit3'], c4: ['Digit4'], c5: ['Digit5'], c6: ['Digit6'],
   time: ['KeyT'], hourUp: ['BracketRight'], hourDown: ['BracketLeft'], weather: ['KeyR'], esc: ['Escape'],
 };
-const GP = { jump: 0, crouch: 1, punch: 2, interact: 3, prev: 4, next: 5, map: 8, pause: 9, sprint: 10 };
+const GP = { jump: 0, crouch: 1, attack: 2, interact: 3, prev: 4, next: 5, map: 8, pause: 9, sprint: 10, nextWeapon: 13, jetpack: 12 };
 
 const Input = {
   down: new Set(), edge: new Set(), mdx: 0, mdy: 0, touch: { x: 0, y: 0, held: new Set(), edge: new Set(), ldx: 0, ldy: 0 }, wheel: 0, locked: false, dragging: false,
@@ -97,6 +100,7 @@ const Input = {
   init(canvas) {
     addEventListener('keydown', (e) => {
       if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
       if (!e.repeat) { this.edge.add(e.code); if (e.code === 'Space') this.jumpBufferT = this.gameTime; }
       this.down.add(e.code); this.lastDevice = 'kbm';
     });
@@ -108,12 +112,16 @@ const Input = {
     addEventListener('mouseup', () => { this.dragging = false; });
     addEventListener('mousemove', (e) => {
       if (this.locked || this.dragging) { this.mdx += e.movementX || 0; this.mdy += e.movementY || 0; }
+      else if (e.target === canvas && this.hoverLook) { this.mdx += (e.movementX || 0) * 0.6; this.mdy += (e.movementY || 0) * 0.6; }
     });
+    canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && this.locked) { this.edge.add('Mouse0'); this.down.add('Mouse0'); } });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.down.delete('Mouse0'); });
     canvas.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
   },
-  held(a) { if (this.touch.held.has(a)) return true; const b = BINDINGS[a]; if (b) for (const c of b) if (this.down.has(c)) return true;
+  hoverLook: true,
+  held(a) { if (a === 'attack' && this.down.has('Mouse0')) return true; if (this.touch.held.has(a)) return true; const b = BINDINGS[a]; if (b) for (const c of b) if (this.down.has(c)) return true;
     const g = GP[a]; return g !== undefined && !!(this.gp && this.gp.buttons[g] && this.gp.buttons[g].pressed); },
-  pressed(a) { if (this.touch.edge.has(a)) return true; const b = BINDINGS[a]; if (b) for (const c of b) if (this.edge.has(c)) return true; return this.gpEdge.has(a); },
+  pressed(a) { if (a === 'attack' && this.edge.has('Mouse0')) return true; if (this.touch.edge.has(a)) return true; const b = BINDINGS[a]; if (b) for (const c of b) if (this.edge.has(c)) return true; return this.gpEdge.has(a); },
   touchPress(a) { this.touch.held.add(a); this.touch.edge.add(a); if (a === 'jump') this.jumpBufferT = this.gameTime; this.lastDevice = 'touch'; },
   touchRelease(a) { this.touch.held.delete(a); },
   // buffered discrete press measured in game time (skill: 0.1–0.2 s window)
@@ -142,7 +150,7 @@ const Input = {
     const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
     return [x, y];
   },
-  look() { let x = 0, y = 0; if (this.gp) { const [sx, sy] = this.stick(this.gp.axes[2] || 0, this.gp.axes[3] || 0, 0.15); x = sx; y = sy; } return [x, y]; },
+  look() { let x = (this.held('camR') ? 1 : 0) - (this.held('camL') ? 1 : 0), y = (this.held('camD') ? 1 : 0) - (this.held('camU') ? 1 : 0); if (this.gp) { const [sx, sy] = this.stick(this.gp.axes[2] || 0, this.gp.axes[3] || 0, 0.15); x += sx; y += sy; } return [x, y]; },
   throttle() { return Math.max(this.held('fwd') ? 1 : 0, this.gp && this.gp.buttons[7] ? this.gp.buttons[7].value : 0, Math.max(0, this.touch.y)); },
   brake() { return Math.max(this.held('back') ? 1 : 0, this.gp && this.gp.buttons[6] ? this.gp.buttons[6].value : 0, Math.max(0, -this.touch.y)); },
   endFrame() { this.edge.clear(); this.touch.edge.clear(); this.mdx = 0; this.mdy = 0; this.wheel = 0; },

@@ -44,17 +44,22 @@ function patchBuildingMaterial(mat) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = WorldUniforms.uNight; sh.uniforms.uWet = WorldUniforms.uWet;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 aInfo;\nvarying vec3 vWPos;\nvarying vec3 vWN;\nvarying vec2 vInfo;')
+      .replace('#include <common>', '#include <common>\nattribute vec2 aInfo;\nvarying vec3 vWPos;\nvarying vec3 vWN;\nvarying vec2 vInfo;\nvarying float vTop;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 bw = vec4(transformed, 1.0);
         vec3 bn = objectNormal;
         #ifdef USE_INSTANCING
           bw = instanceMatrix * bw; bn = mat3(instanceMatrix) * bn;
         #endif
-        bw = modelMatrix * bw; vWPos = bw.xyz; vWN = normalize(mat3(modelMatrix) * bn); vInfo = aInfo;`);
+        bw = modelMatrix * bw; vWPos = bw.xyz; vWN = normalize(mat3(modelMatrix) * bn); vInfo = aInfo;
+        #ifdef USE_INSTANCING
+          vTop = (modelMatrix * instanceMatrix * vec4(0.0, 1.0, 0.0, 1.0)).y;
+        #else
+          vTop = 1e5;
+        #endif`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uNight; uniform float uWet; varying vec3 vWPos; varying vec3 vWN; varying vec2 vInfo;
+        uniform float uNight; uniform float uWet; varying vec3 vWPos; varying vec3 vWN; varying vec2 vInfo; varying float vTop;
         float bhash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
         float gGlass; float gRoof;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -67,11 +72,29 @@ function patchBuildingMaterial(mat) {
           vec2 cell = vec2(fract(fu / colW), fract(fy / 3.2));
           float win = step(0.2, cell.x) * step(cell.x, 0.8) * step(0.3, cell.y) * step(cell.y, 0.85) * isWall * step(3.2, fy);
           float shop = isWall * (1.0 - step(3.2, fy)) * step(0.5, fy) * step(0.06, cell.x) * step(cell.x, 0.94) * step(0.35, fract(vInfo.x * 3.7));
+          float st = floor(fract(vInfo.x * 13.7) * 5.0);
+          if (st == 2.0) { win = isWall * step(3.2, fy) * (1.0 - step(0.94, cell.x)) * step(0.06, cell.y); } // glass curtain wall
           gGlass = max(win, shop * 0.9);
-          vec3 glassCol = vec3(0.09, 0.12, 0.15) + 0.07 * vec3(bhash(floor(vec3(fu / colW, fy / 3.2, vInfo.x))));
+          // wall surface by facade style
+          if (st == 1.0) { float ln = max(1.0 - step(0.015, fract(fu / colW)), 1.0 - step(0.03, fract(fy / 1.6))); diffuseColor.rgb *= 1.0 - 0.22 * ln * isWall; }
+          if (st == 3.0) { vec2 bc = vec2(fu / 0.24 + mod(floor(fy / 0.075), 2.0) * 0.5, fy / 0.075); float mortar = max(1.0 - step(0.08, fract(bc.x)), 1.0 - step(0.12, fract(bc.y)));
+            vec3 brick = vec3(0.5, 0.24, 0.16) * (0.8 + 0.4 * bhash(floor(vec3(bc, 3.0)))); diffuseColor.rgb = mix(diffuseColor.rgb, mix(brick, vec3(0.7, 0.68, 0.64), mortar), 0.85 * isWall); }
+          if (st == 4.0) { float slab = isWall * step(3.2, fy) * (1.0 - step(0.12, cell.y)); float rail = isWall * step(3.2, fy) * step(0.12, cell.y) * (1.0 - step(0.42, cell.y)) * step(0.1, cell.x) * (1.0 - step(0.9, cell.x));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.85, 0.82), slab); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45, rail * 0.8); win *= 1.0 - rail; gGlass = max(win, shop * 0.9); }
+          // window frames & sills
+          float frame = isWall * step(3.2, fy) * step(0.16, cell.x) * (1.0 - step(0.84, cell.x)) * step(0.26, cell.y) * (1.0 - step(0.89, cell.y)) * (1.0 - win) * step(st, 1.5 + step(2.5, st) * 2.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.92, 0.9), frame * 0.85);
+          vec3 glassCol = vec3(0.09, 0.12, 0.15) + 0.07 * vec3(bhash(floor(vec3(fu / colW, fy / 3.2, vInfo.x)))) + (st == 2.0 ? vec3(0.05, 0.1, 0.14) : vec3(0.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, glassCol, gGlass);
-          float band = isWall * (1.0 - step(0.05, fract(fy / 3.2))) * 0.22;
+          // shop awnings above the ground floor
+          float awn = isWall * step(2.9, fy) * (1.0 - step(3.35, fy)) * step(0.35, fract(vInfo.x * 3.7));
+          vec3 awc = 0.5 + 0.45 * cos(6.2831 * (fract(vInfo.x * 5.3) + vec3(0.0, 0.33, 0.67)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, awc * 0.8, awn);
+          float band = isWall * (1.0 - step(0.05, fract(fy / 3.2))) * 0.18;
           diffuseColor.rgb *= 1.0 - band;
+          // parapet & weathering
+          diffuseColor.rgb *= 1.0 - 0.3 * isWall * step(vTop - 0.6, vWPos.y);
+          diffuseColor.rgb *= 0.88 + 0.12 * smoothstep(0.0, 6.0, fy) + 0.05 * (bhash(floor(vec3(vWPos.xz * 0.5, 1.0))) - 0.5);
           gRoof = step(0.5, vWN.y);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5 + vec3(0.05), gRoof);
         }`)
@@ -106,7 +129,7 @@ class World {
     this.colGrid.clear(); this.roadGrid.clear(); this.treeGrid.clear();
     this.nodes = []; this.edges = []; this.colliders = []; this.landmarkObjs = []; this.lampMats = [];
   }
-  async build(data, quality, report, photoreal = false) {
+  async build(data, quality, report, photoreal = false, beforeBlocks = null) {
     const yieldUI = () => new Promise((r) => setTimeout(r, 0));
     this.data = data; this.quality = quality; this.rng = mulberry32(1912); this.photorealPlanned = photoreal;
     report('Terrain…'); await yieldUI(); this.buildTerrain(data);
@@ -116,6 +139,7 @@ class World {
       report('Landmarks…'); await yieldUI(); this.buildLandmarks(data.landmarks);
       report(data.buildings.length ? `Extruding ${data.buildings.length} real OSM buildings…` : 'City blocks…'); await yieldUI();
       if (data.buildings.length) this.buildFootprints(data.buildings);
+      if (beforeBlocks) beforeBlocks();
       if (data.procedural) { report('City blocks…'); await yieldUI(); this.buildProcedural(data); }
       report('Trees, lamps, benches…'); await yieldUI(); this.buildVegetation(data); this.buildFurniture();
     }
@@ -314,7 +338,7 @@ class World {
   }
   buildProcedural(data) {
     const R = this.rng, cap = { low: 8000, med: 14000, high: 20000 }[this.quality];
-    const palette = ['#e8e1d3', '#d9cdb5', '#c9b79a', '#e3d6a8', '#cfd3d6', '#b8bcc0', '#d7a982', '#c98f6b', '#efe9df', '#a9b4bd', '#d4c4a8', '#9fb0b8'];
+    const palette = ['#e8e1d3', '#d9cdb5', '#c9b79a', '#e3d6a8', '#cfd3d6', '#b8bcc0', '#d7a982', '#c98f6b', '#efe9df', '#a9b4bd', '#d4c4a8', '#9fb0b8', '#e9c9a0', '#cdb6a0', '#b9c4b0', '#e4d1c0', '#c7a78a', '#f0e2c8'];
     const roofPal = ['#9a4b32', '#a65a3a', '#8a4430', '#7d3b2b', '#b06a48'];
     const boxes = [], roofs = [];
     const parks = data.parks; const lms = data.landmarks;
@@ -375,6 +399,12 @@ class World {
       mesh.setMatrixAt(i, m.compose(p, q, s)); mesh.setColorAt(i, c.set(b.color)); info[i * 2] = b.seed; info[i * 2 + 1] = terrainH(b.cx, b.cz);
     });
     mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); this.root.add(mesh);
+    { const R = mulberry32(77), flat = boxes.filter((b) => b.top - b.base > 7), n = Math.min(flat.length * 3, 12000);
+      const rp = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.3 }), Math.max(1, n)); let k = 0;
+      for (const b of flat) for (let j = 0; j < 3 && k < n; j++) { const cs = Math.cos(b.yaw), sn = Math.sin(b.yaw), lx = (R() - 0.5) * (b.w - 3), lz = (R() - 0.5) * (b.d - 3);
+        const kind = R(), sz = kind < 0.6 ? [1.2, 0.9, 0.9] : kind < 0.85 ? [2.5, 2.6, 2.5] : [0.5, 3 + R() * 3, 0.5];
+        q.setFromAxisAngle(up, b.yaw); p.set(b.cx + lx * cs + lz * sn, b.top, b.cz - lx * sn + lz * cs); s.set(...sz); rp.setMatrixAt(k, m.compose(p, q, s)); rp.setColorAt(k++, c.setScalar(kind < 0.6 ? 0.75 : kind < 0.85 ? 0.45 : 0.3)); }
+      rp.count = k; rp.castShadow = true; rp.computeBoundingSphere(); this.root.add(rp); }
     if (roofs.length) {
       const rg = new THREE.BufferGeometry();
       const v = [-.5, 0, -.5, .5, 0, -.5, .5, 1, 0, -.5, 1, 0, -.5, 0, .5, .5, 0, .5];
@@ -522,7 +552,7 @@ class World {
 
   // ---------------- vegetation & furniture ----------------
   buildVegetation(data) {
-    const R = mulberry32(42), cap = { low: 3500, med: 7000, high: 12000 }[this.quality];
+    const R = mulberry32(42), cap = { low: 3000, med: 5000, high: 9000 }[this.quality];
     const trees = []; // x,z,s,type(0 broadleaf,1 pine)
     const okSpot = (x, z) => this.roadClear(x, z, -0.2) && !this.pointInBuilding(x, z) && Math.abs(x) < WORLD_HALF - 20 && Math.abs(z) < WORLD_HALF - 20;
     // street trees on big roads and the boulevard
@@ -557,7 +587,7 @@ class World {
     }
     const n = trees.length, nb = trees.filter((t) => !t[3]).length, np = n - nb;
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.26, 3.2, 6).translate(0, 1.6, 0), new THREE.MeshStandardMaterial({ color: '#5a4330', roughness: 1 }), n);
-    const crownGeo = mergeGeometries([new THREE.IcosahedronGeometry(2.1, 2).translate(0, 4.7, 0), new THREE.IcosahedronGeometry(1.5, 1).translate(0.9, 5.6, 0.4), new THREE.IcosahedronGeometry(1.4, 1).translate(-0.8, 4.2, -0.6)].map((g) => { g.deleteAttribute('uv'); return g; }));
+    const crownGeo = mergeGeometries([new THREE.IcosahedronGeometry(2.1, 1).translate(0, 4.7, 0), new THREE.IcosahedronGeometry(1.5, 1).translate(0.9, 5.6, 0.4), new THREE.IcosahedronGeometry(1.4, 1).translate(-0.8, 4.2, -0.6)].map((g) => { g.deleteAttribute('uv'); return g; }));
     { const p = crownGeo.attributes.position; for (let i = 0; i < p.count; i++) { const n = 1 + 0.12 * Math.sin(p.getX(i) * 3.1 + p.getY(i) * 2.3) * Math.cos(p.getZ(i) * 2.7); p.setXYZ(i, p.getX(i) * n, p.getY(i), p.getZ(i) * n); } crownGeo.computeVertexNormals(); }
     const crown = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ roughness: 0.92 }), Math.max(1, nb));
     const pine = new THREE.InstancedMesh(mergeGeometries([new THREE.ConeGeometry(2.1, 4, 12).translate(0, 4.5, 0), new THREE.ConeGeometry(1.6, 3.5, 12).translate(0, 6.6, 0), new THREE.ConeGeometry(1.0, 3, 12).translate(0, 8.4, 0)]), new THREE.MeshStandardMaterial({ roughness: 0.95 }), Math.max(1, np));

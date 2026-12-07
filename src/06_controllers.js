@@ -5,6 +5,7 @@
 // ============================================================================
 const HUMAN_M = { walk: 1.9, run: 4.6, sprint: 7.4, accel: 14, airAccel: 4, jumpV: 5.6, grav: 22, doubleJump: false, climbV: 1.9, maxClimb: 12, radius: 0.32, height: 1.8 };
 const HUMAN_F = { ...HUMAN_M, run: 4.9, sprint: 7.9, accel: 19, jumpV: 6.1, doubleJump: true, climbV: 2.5 };
+const PENGUIN_P = { walk: 0.9, run: 2.0, sprint: 2.8, crouch: 0.9, accel: 10, airAccel: 3, jumpV: 4.2, grav: 22, radius: 0.22, height: 0.7, ledge: 0 };
 const CAT_P = { walk: 1.2, run: 4.8, sprint: 9.5, crouch: 1.3, accel: 26, airAccel: 9, jumpV: 7.2, chargeV: 11.5, grav: 24, radius: 0.18, height: 0.45, ledge: 2.3 };
 
 class Character {
@@ -27,12 +28,12 @@ function camWish(mv, camYaw) { // camera-relative wish direction
 
 // ---------------- bipeds & cat (shared ground locomotion) ----------------
 function updateFooted(ch, dt, input, ctx, P) {
-  const w = ctx.world, isCat = ch.type === 'cat';
+  const w = ctx.world, isCat = ch.type === 'cat', isPeng = ch.type === 'penguin', canWeapon = isCat || isPeng;
   ch.t += dt; ch.stateT += dt; ch.hint = '';
   let wish = [0, 0], mag = 0, sprint = false, crouch = false;
   if (input) {
     const mv = input.move(); wish = camWish(mv, ctx.camYaw); mag = Math.min(1, Math.hypot(mv[0], mv[1]));
-    sprint = input.held('sprint'); crouch = isCat && input.held('crouch');
+    sprint = input.held('sprint'); crouch = (isCat || isPeng) && input.held('crouch');
   }
   ch.stealth = crouch;
   // special states
@@ -61,7 +62,14 @@ function updateFooted(ch, dt, input, ctx, P) {
   } else if (ch.state === 'down') {
     ch.vel.x *= Math.exp(-6 * dt); ch.vel.z *= Math.exp(-6 * dt);
     if (ch.stateT > 1.3) ch.state = 'ground';
+  } else if (isPeng && crouch && ch.grounded && (ch.speedH > 0.6 || ch.state === 'slide')) {
+    ch.state = 'slide'; let sp = Math.max(ch.speedH, 6.5); sp *= Math.exp(-0.25 * dt);
+    const [fx0, fz0] = ch.facing(); const slope = terrainH(ch.pos.x + fx0, ch.pos.z + fz0) - terrainH(ch.pos.x, ch.pos.z); sp = clamp(sp - slope * 9.8 * dt * 3, 2, 16);
+    if (mag > 0.05) ch.yaw = dampAngle(ch.yaw, Math.atan2(wish[0], wish[1]), 2.2, dt);
+    const [fx, fz] = ch.facing(); ch.vel.x = fx * sp; ch.vel.z = fz * sp;
+    if (ctx.particles && Math.random() < dt * 20) ctx.particles.emit(ch.pos.x, ch.pos.y + 0.05, ch.pos.z, 0, 0.3, 0, 0.6, 0.25, 0.9, 0.92, 0.95, 0.35, 1);
   } else {
+    if (ch.state === 'slide') ch.state = 'ground';
     // locomotion
     let target = isCat ? (crouch ? P.crouch : sprint ? P.sprint : P.run) : (sprint ? P.sprint : P.run);
     if (mag < 0.55) target = P.walk * (mag / 0.55) + (mag > 0 ? 0.3 : 0);
@@ -69,24 +77,32 @@ function updateFooted(ch, dt, input, ctx, P) {
     const tx = wish[0] / (mag || 1) * target * (mag > 0 ? 1 : 0), tz = wish[1] / (mag || 1) * target * (mag > 0 ? 1 : 0);
     const k = 1 - Math.exp(-acc * dt / Math.max(2, target || 4));
     ch.vel.x += (tx - ch.vel.x) * k * (air && !mag ? 0 : 1); ch.vel.z += (tz - ch.vel.z) * k * (air && !mag ? 0 : 1);
-    if (mag > 0.05) ch.yaw = dampAngle(ch.yaw, Math.atan2(wish[0], wish[1]), isCat ? 18 : 12, dt);
+    if (ch.armedGun && input) ch.yaw = dampAngle(ch.yaw, ctx.camYaw, 14, dt);
+    else if (mag > 0.05) ch.yaw = dampAngle(ch.yaw, Math.atan2(wish[0], wish[1]), isCat ? 18 : 12, dt);
     // jump / roll / interact / punch
     if (input) {
       if (isCat && input.held('jump') && ch.grounded) { ch.charge = Math.min(0.6, ch.charge + dt); }
-      const jumpNow = isCat ? (ch.charge > 0 && !input.held('jump')) : input.consumeJump();
+      const jetting = ch.jet && ch.jet.on && !canWeapon;
+      const jumpNow = isCat ? (ch.charge > 0 && !input.held('jump')) : jetting && !ch.grounded ? false : input.consumeJump();
       if (jumpNow && (ch.grounded || ch.coyote < 0.12)) {
         ch.vel.y = isCat ? lerp(P.jumpV, P.chargeV, ch.charge / 0.6) : P.jumpV; ch.state = 'air'; ch.grounded = false; ch.coyote = 1; ch.jumpsLeft = P.doubleJump ? 1 : 0; ch.charge = 0; input.clearBuffers();
         ctx.audio && ctx.audio.blip(isCat ? 900 : 300, 0.05);
-      } else if (!isCat && jumpNow && !ch.grounded && ch.jumpsLeft > 0) {
+      } else if (!isCat && !isPeng && jumpNow && !ch.grounded && ch.jumpsLeft > 0) {
         ch.vel.y = P.jumpV * 0.9; ch.jumpsLeft--; ctx.particles.emit(ch.pos.x, ch.pos.y, ch.pos.z, 0, -1, 0, 0.5, 0.5, 0.9, 0.9, 0.9, 0.4, 2);
       }
       if (isCat && !input.held('jump') && ch.grounded) ch.charge = 0;
-      if (!isCat && input.pressed('crouch') && ch.grounded && ch.state === 'ground') { ch.state = 'roll'; ch.stateT = 0; }
-      if (!isCat && input.pressed('punch')) { ch.rig.punchT = 0.35; ctx.game.onPunch(ch); }
-      if (!isCat && input.pressed('interact')) ctx.game.tryEnterVehicle(ch);
+      if (!canWeapon && input.pressed('crouch') && ch.grounded && ch.state === 'ground') { ch.state = 'roll'; ch.stateT = 0; }
+      if (!canWeapon && input.pressed('interact')) ctx.game.tryEnterVehicle(ch);
       if (input.pressed('horn')) ctx.game.onShout(ch);
     }
   }
+  // jetpack thrust
+  ch.jetting = false;
+  if (ch.jet && ch.jet.on && input && input.held('jump') && ch.jet.fuel > 0 && ch.state !== 'climb') {
+    ch.vel.y = Math.min(ch.vel.y + 36 * dt, 10); ch.jet.fuel = Math.max(0, ch.jet.fuel - dt * 0.09); ch.jetting = true; if (ch.state === 'ground') { ch.state = 'air'; ch.grounded = false; }
+    if (mag > 0.05) { ch.vel.x += wish[0] * 14 * dt; ch.vel.z += wish[1] * 14 * dt; const hs = Math.hypot(ch.vel.x, ch.vel.z); if (hs > 16) { ch.vel.x *= 16 / hs; ch.vel.z *= 16 / hs; } }
+    if (ctx.particles) for (let i = 0; i < 2; i++) ctx.particles.emit(ch.pos.x - Math.sin(ch.yaw) * 0.3, ch.pos.y + 0.9, ch.pos.z - Math.cos(ch.yaw) * 0.3, (Math.random() - .5) * .6, -7, (Math.random() - .5) * .6, 0.35, 0.18, 1, 0.55 + Math.random() * 0.3, 0.15, 0.9, 1.4);
+  } else if (ch.jet && ch.grounded) ch.jet.fuel = Math.min(1, ch.jet.fuel + dt * 0.25);
   // integrate
   ch.vel.y -= P.grav * dt; ch.vel.y = Math.max(ch.vel.y, -45);
   ch.pos.x += ch.vel.x * dt; ch.pos.z += ch.vel.z * dt; ch.pos.y += ch.vel.y * dt;
@@ -112,7 +128,7 @@ function updateFooted(ch, dt, input, ctx, P) {
   if (ch.pos.y <= g) {
     if (!ch.grounded && ch.state === 'air') {
       const impact = -ch.vel.y;
-      if (!isCat && impact > 15) { ch.state = input && input.held('crouch') ? 'roll' : 'down'; ch.stateT = 0; ctx.audio && ctx.audio.thud(); }
+      if (!isCat && !ch.jetting && impact > (ch.jet && ch.jet.on ? 22 : 15)) { ch.state = input && input.held('crouch') ? 'roll' : 'down'; ch.stateT = 0; ctx.audio && ctx.audio.thud(); }
       else ch.state = 'ground';
     }
     ch.pos.y = g; ch.vel.y = 0; ch.grounded = true; ch.coyote = 0; if (ch.state === 'air') ch.state = 'ground';
@@ -122,9 +138,11 @@ function updateFooted(ch, dt, input, ctx, P) {
   const sp = ch.speedH;
   if (ch.state === 'roll') ch.anim = { mode: 'roll', speed: sp, t: ch.stateT / 0.55 };
   else if (ch.state === 'down') ch.anim = { mode: 'down', speed: 0 };
+  else if (ch.state === 'slide') ch.anim = { mode: 'slide', speed: sp };
   else if (ch.state === 'air') ch.anim = { mode: 'air', speed: sp, vy: ch.vel.y };
   else if (isCat && ch.charge > 0.05) ch.anim = { mode: 'charge', speed: 0 };
-  else ch.anim = { mode: crouch ? 'crouch' : sp < 0.15 ? 'idle' : 'walk', speed: sp };
+  else ch.anim = { mode: crouch && !isPeng ? 'crouch' : sp < 0.15 ? 'idle' : 'walk', speed: sp };
+  ch.anim.aim = !!ch.armedGun; ch.anim.armed = !!ch.armed; ch.anim.aimPitch = ch.armedGun ? clamp(-(ctx.camPitch - 0.3), -0.8, 0.8) : 0;
   ch.syncRig();
 }
 
@@ -209,27 +227,27 @@ class Bike {
   }
 }
 function updateBike(b, dt, input, ctx, opts = {}) {
-  const w = ctx.world, vmax = opts.vmax || 9.5, hardVmax = opts.hardVmax || 13;
+  const w = ctx.world, vmax = opts.vmax || 9.5, hardVmax = opts.hardVmax || 13, motor = !!b.motor;
   let thr = 0, brk = 0, mx = 0, hard = false;
   if (input && b.crashT <= 0) { thr = input.throttle(); brk = input.brake(); mx = input.move()[0]; hard = input.held('sprint'); }
   if (b.crashT > 0) { b.crashT -= dt; b.v *= Math.exp(-4 * dt); }
   const vm = hard ? hardVmax : vmax;
-  if (thr > 0 && b.v >= -0.1) b.v += thr * (hard ? 4.4 : 3.0) * Math.max(0, 1 - b.v / vm) * dt;
-  if (brk > 0) { if (b.v > 0.3) b.v = Math.max(0, b.v - 8 * brk * dt); else b.v = Math.max(-1.4, b.v - 2 * brk * dt); }
-  b.v -= Math.sign(b.v) * (0.06 + 0.005 * b.v * b.v) * dt;
+  if (thr > 0 && b.v >= -0.1) b.v += thr * (motor ? (b.v < 12 ? 11 : 7) : hard ? 4.4 : 3.0) * Math.max(0, 1 - b.v / vm) * dt;
+  if (brk > 0) { if (b.v > 0.3) b.v = Math.max(0, b.v - (motor ? 14 : 8) * brk * dt); else b.v = Math.max(-1.4, b.v - 2 * brk * dt); }
+  b.v -= Math.sign(b.v) * (0.06 + (motor ? 0.0009 : 0.005) * b.v * b.v) * dt;
   // slope
   const [fx, fz] = [Math.sin(b.yaw), Math.cos(b.yaw)];
   const slope = terrainH(b.pos.x + fx, b.pos.z + fz) - terrainH(b.pos.x, b.pos.z);
   if (b.grounded) b.v -= 9.8 * clamp(slope, -0.3, 0.3) * 0.7 * dt;
-  const maxSteer = lerp(0.65, 0.16, clamp(Math.abs(b.v) / 12, 0, 1));
+  const maxSteer = motor ? lerp(0.6, 0.07, clamp(Math.abs(b.v) / 35, 0, 1)) : lerp(0.65, 0.16, clamp(Math.abs(b.v) / 12, 0, 1));
   b.steer = damp(b.steer, -mx * maxSteer, 8, dt);
-  const yawRate = b.v * Math.tan(b.steer) / 1.05;
+  const yawRate = b.v * Math.tan(b.steer) / (motor ? 1.45 : 1.05);
   if (b.grounded) b.yaw += yawRate * dt;
   let leanT = Math.atan(b.v * yawRate / 9.8);
   if (Math.abs(b.v) < 1.5) leanT += Math.sin(ctx.time * 7) * 0.05 * (1 - Math.abs(b.v) / 1.5);
   if (Math.abs(b.v) < 0.15 && !input) leanT = 0.14;
   if (b.wobbleT > 0) { b.wobbleT -= dt; leanT += Math.sin(ctx.time * 30) * 0.12; }
-  b.lean = damp(b.lean, clamp(leanT, -0.75, 0.75), 6, dt);
+  b.lean = damp(b.lean, clamp(leanT, motor ? -0.9 : -0.75, motor ? 0.9 : 0.75), 6, dt);
   // hop
   if (input && b.grounded && b.crashT <= 0 && input.consumeJump()) { b.vy = 3.6; b.grounded = false; b.airT = 0; ctx.audio && ctx.audio.blip(500, 0.04); }
   if (input && input.pressed('horn')) { ctx.audio && ctx.audio.bell(); ctx.game.onShout(b.rider || b); }
@@ -239,7 +257,7 @@ function updateBike(b, dt, input, ctx, opts = {}) {
   const hit = w.collide(b.pos, 0.38, 1.3, 0.3, b.col, true);
   if (hit.hit) {
     const into = fx * -hit.nx + fz * -hit.nz;
-    if (into > 0.35 && b.v > 6.5) { b.crashT = 1.4; b.v = -1; ctx.audio && ctx.audio.thud(); if (opts.onCrash) opts.onCrash(); }
+    if (into > 0.35 && b.v > (motor ? 13 : 6.5)) { b.crashT = 1.4; b.v = -1; ctx.audio && ctx.audio.thud(); if (opts.onCrash) opts.onCrash(); }
     else { b.v *= 1 - 0.85 * clamp(into, 0, 1); const tang = Math.atan2(fx + hit.nx * into, fz + hit.nz * into); if (into > 0.1) b.yaw = dampAngle(b.yaw, tang, 6, dt); }
   }
   const g = w.groundAt(b.pos.x, b.pos.z, b.pos.y, 0.3, true);
@@ -249,7 +267,8 @@ function updateBike(b, dt, input, ctx, opts = {}) {
     b.pos.y = g; b.vy = 0; b.grounded = true;
   } else if (b.grounded && b.pos.y - g < 0.3 && b.vy <= 0) { b.pos.y = g; b.vy = 0; }
   else { b.grounded = false; b.airT += dt; }
-  b.wheelA += b.v / 0.34 * dt; if (thr > 0 && b.v < vm) b.crankA += (1.5 + b.v * 0.9) * dt * (hard ? 1.3 : 1);
+  b.wheelA += b.v / 0.34 * dt; if (!motor && thr > 0 && b.v < vm) b.crankA += (1.5 + b.v * 0.9) * dt * (hard ? 1.3 : 1);
+  if (motor && thr > 0 && Math.random() < dt * 8 && ctx.particles) ctx.particles.emit(b.pos.x - Math.sin(b.yaw) * 1.0, b.pos.y + 0.35, b.pos.z - Math.cos(b.yaw) * 1.0, 0, 0.4, 0, 0.8, 0.2, 0.6, 0.6, 0.62, 0.25, 0.8);
 }
 function poseBike(b) {
   const m = b.model; if (!m) return;

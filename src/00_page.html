@@ -53,17 +53,25 @@
   details { margin-top: 8px; color: var(--mut); }
   details pre { white-space: pre-wrap; background: #0d1117; padding: 8px; border-radius: 6px; color: #cfe3ff; font-size: 11px; user-select: text; }
   .toast { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 6; }
-  #crosshair { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255,255,255,.6); pointer-events: none; }
+  #crosshair { position: fixed; left: 50%; top: 46%; width: 22px; height: 22px; margin: -11px; pointer-events: none; display: none; z-index: 4;
+    background: radial-gradient(circle, #fff 0 2px, transparent 3px), linear-gradient(#fff,#fff) 50% 0/2px 7px no-repeat, linear-gradient(#fff,#fff) 50% 100%/2px 7px no-repeat, linear-gradient(#fff,#fff) 0 50%/7px 2px no-repeat, linear-gradient(#fff,#fff) 100% 50%/7px 2px no-repeat; filter: drop-shadow(0 0 2px #000); }
+  #wpanel { bottom: 14px; right: 14px; min-width: 190px; }
+  #w-hp { height: 8px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; margin-bottom: 6px; } #w-hp i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg,#e63946,#2ecc71); }
+  #w-name { font-weight: 800; font-size: 15px; } #w-sub { color: var(--mut); font-size: 12px; }
+  #toast { top: 64px; left: 50%; transform: translateX(-50%); display: none; font-weight: 700; z-index: 4; }
+  #feed { position: fixed; top: 150px; right: 12px; text-align: right; font: 600 13px system-ui; color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; z-index: 4; }
+  body.touch #wpanel { bottom: auto; top: calc(130px + env(safe-area-inset-top)); right: auto; left: calc(6px + env(safe-area-inset-left)); min-width: 150px; padding: 5px 8px; }
+  body.touch #feed { top: 180px; }
   #attrib { position: fixed; bottom: 2px; right: 220px; font-size: 10px; color: rgba(255,255,255,.45); pointer-events: none; }
 
   body.touch #crosshair, body.touch #perf { display: none; }
   #touch { position: fixed; inset: 0; z-index: 3; display: none; touch-action: none; }
   body.touch.playing #touch { display: block; }
-  #joy { position: absolute; left: calc(18px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); width: 140px; height: 140px; border-radius: 50%;
+  #joy { position: absolute; left: calc(22px + env(safe-area-inset-left)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 150px; height: 150px; border-radius: 50%;
     background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.25); }
-  #joy-k { position: absolute; left: 45px; top: 45px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.45); }
-  #tbtns { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 62px); gap: 10px; }
-  .tb { width: 62px; height: 62px; border-radius: 50%; background: rgba(14,18,24,.55); border: 2px solid rgba(255,255,255,.3); color: #fff; font: 700 11px system-ui;
+  #joy-k { position: absolute; left: 48px; top: 48px; width: 54px; height: 54px; border-radius: 50%; background: rgba(255,255,255,.45); }
+  #tbtns { position: absolute; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(4, 58px); gap: 8px; }
+  .tb { width: 58px; height: 58px; border-radius: 50%; background: rgba(14,18,24,.55); border: 2px solid rgba(255,255,255,.3); color: #fff; font: 700 11px system-ui;
     display: flex; align-items: center; justify-content: center; text-align: center; user-select: none; -webkit-user-select: none; }
   .tb.on { background: rgba(255,207,74,.55); color: #111; }
   #tswitch { position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
@@ -123,6 +131,9 @@
 <div id="chars" class="panel"></div>
 <div id="minimap-wrap" class="panel"><canvas id="minimap" width="200" height="200"></canvas></div>
 <div id="hint" class="panel"></div>
+<div id="wpanel" class="panel"><div id="w-hp"><i></i></div><div id="w-name">👊 Unarmed</div><div id="w-sub"></div></div>
+<div id="toast" class="panel"></div>
+<div id="feed"></div>
 <div id="perf" class="panel"></div>
 <div id="attrib">Map data © OpenStreetMap contributors (ODbL)</div>
 <div id="bigmap"><div class="cap">Click anywhere to travel there with the active character · M / Esc to close</div><canvas id="bigmap-c"></canvas></div>
@@ -131,25 +142,27 @@
   <h2 style="margin:0 0 6px">Controls</h2>
   <h3>General</h3>
   <table>
-    <tr><td>1–5 / Tab</td><td>Switch character (Arben, Drita, Mici the cat, Peli the pelican, Rex the dog on a bike)</td></tr>
-    <tr><td>Mouse</td><td>Orbit camera (click canvas to lock pointer) · Wheel: zoom</td></tr>
+    <tr><td>1–6 / Tab</td><td>Switch character: Yll, Teuta Selimi, Stitch (cat), Blerjon (pelican), Maxi (dog on a bike), Pingo (penguin — hold C to belly-slide)</td></tr>
+    <tr><td>Arrows / mouse</td><td>Turn the camera (just move the mouse, or click to lock it) · F or left click: attack / shoot · X: next weapon (Stitch keeps them in her locker) · G: drop</td></tr>
+    <tr><td>J</td><td>Jetpack (Yll / Teuta) — hold Space to fly · B: Stitch's pigeon hunt · drive or walk into the yellow beam to start the street race</td></tr>
+    <tr><td>Wheel</td><td>Zoom</td></tr>
     <tr><td>M</td><td>City map (click to fast-travel) · H: this help · P: pause</td></tr>
     <tr><td>T / [ ]</td><td>Time-lapse toggle / shift hour ±1 · R: cycle weather</td></tr>
     <tr><td>Gamepad</td><td>L-stick move · R-stick camera · A jump/flap · B roll/crouch/flare · X punch/handbrake · Y enter/exit · RT/LT throttle/brake · LB/RB switch</td></tr>
   </table>
-  <h3>Humans (Arben / Drita)</h3>
+  <h3>Yll / Teuta Selimi</h3>
   <table>
     <tr><td>WASD</td><td>Move · Shift sprint · Space jump (Drita: double jump) · hold Space at a wall to climb (≤ 12 m)</td></tr>
     <tr><td>C / Ctrl</td><td>Roll · Running into low obstacles vaults automatically · F punch / push</td></tr>
-    <tr><td>E</td><td>Enter / exit nearest car or bicycle (traffic cars too)</td></tr>
+    <tr><td>E</td><td>Enter / exit nearest car, motorbike or bicycle (traffic cars too)</td></tr>
   </table>
   <h3>Car</h3>
   <table><tr><td>W / S</td><td>Throttle / brake-reverse · A/D steer · Space handbrake (drift) · Q horn · E exit</td></tr></table>
-  <h3>Bicycle (Rex or humans)</h3>
+  <h3>Bicycle / motorbike (Maxi or humans)</h3>
   <table><tr><td>W</td><td>Pedal (Shift = hard) · S brake · A/D steer &amp; lean · Space hop curbs · Q bell</td></tr></table>
-  <h3>Mici the cat</h3>
+  <h3>Stitch the cat</h3>
   <table><tr><td>Space</td><td>Leap (hold to charge, mounts ledges up to ~2 m above) · C stealth crouch (crowds ignore you) · Shift sprint</td></tr></table>
-  <h3>Peli the pelican</h3>
+  <h3>Blerjon the pelican</h3>
   <table><tr><td>Space</td><td>Flap &amp; climb (takes off from the ground) · W flap forward · S glide down · A/D bank · Shift steep dive · C flare &amp; land (or just glide down to the ground)</td></tr></table>
   <h3>Real-data pipeline</h3>
   <div style="color:var(--mut)">The baked city anchors real landmark coordinates at 1:1 scale but the street grid is approximate. Load an OpenStreetMap export from the start screen to rebuild Prishtina from real streets and building footprints.</div>
@@ -163,8 +176,9 @@
   <div id="tswitch"></div>
   <div id="tmap"><div class="tb" data-act="map">🗺️</div><div class="tb" data-act="weather">☁️</div><div class="tb" data-act="fs">⛶</div></div>
   <div id="tbtns">
-    <div class="tb" data-act="punch" id="tb-punch">PUNCH</div><div class="tb" data-act="interact" id="tb-interact">E<br>ENTER</div><div class="tb" data-act="crouch" id="tb-crouch">ROLL</div>
-    <div class="tb" data-act="sprint" id="tb-sprint">RUN</div><div class="tb" data-act="horn" id="tb-horn">HORN</div><div class="tb" data-act="jump" id="tb-jump">JUMP</div>
+    <div class="tb" data-act="jetpack" id="tb-jet">JET</div><div class="tb" data-act="nextWeapon" id="tb-weapon">WEAPON</div><div class="tb" data-act="interact" id="tb-interact">E<br>ENTER</div><div class="tb" data-act="crouch" id="tb-crouch">ROLL</div>
+    <div class="tb" data-act="minigame" id="tb-mini">HUNT</div><div class="tb" data-act="horn" id="tb-horn">HORN</div><div class="tb" data-act="sprint" id="tb-sprint">RUN</div><div class="tb" data-act="jump" id="tb-jump">JUMP</div>
+    <div class="tb" data-act="attack" id="tb-attack" style="grid-column: 4; width:58px;height:58px;background:rgba(230,57,70,.55)">FIRE</div>
   </div>
 </div>
 <div id="start">
@@ -185,6 +199,8 @@
       <label for="gkey"><b>Google Earth 3D (Photorealistic 3D Tiles)</b> — paste a Google Maps Platform API key with the <i>Map Tiles API</i> enabled to play in the real, photographed Prishtina at 1:1. Leave empty to play the built-in city.</label>
       <input type="password" id="gkey" placeholder="Google Maps API key (optional, saved in this browser only)" autocomplete="off">
     </div>
+    <div class="row" style="margin:6px 0"><input type="text" id="nick" maxlength="16" placeholder="Emri yt (për multiplayer)" style="max-width:260px">
+      <label class="chk"><input type="checkbox" id="mp" checked> Online multiplayer (luaj me të tjerët njëkohësisht)</label></div>
     <label class="chk"><input type="checkbox" id="osm-live" checked> Real streets from OpenStreetMap (downloaded live, cached after the first load)</label>
     <div id="status">Starting engine…</div>
     <details>

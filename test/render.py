@@ -12,7 +12,7 @@ with sync_playwright() as p:
     page.route('**/overpass**', lambda r: r.abort()); page.route('**/api/interpreter', lambda r: r.abort())
     page.goto(URL)
     page.wait_for_function("!document.getElementById('btn-play').disabled", timeout=60000)
-    page.evaluate("document.getElementById('osm-live').checked = false")
+    page.evaluate("document.getElementById('osm-live').checked = false; document.getElementById('mp').checked = false")
     page.select_option('#sel-quality', 'low')
     t0 = time.time(); page.click('#btn-play')
     page.wait_for_function("document.getElementById('start').style.display === 'none' || /failed/i.test(document.getElementById('status').textContent)", timeout=240000)

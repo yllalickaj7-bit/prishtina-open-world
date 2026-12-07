@@ -116,6 +116,7 @@ function makeCat() {
     const tnow = performance.now() * 0.003;
     rig.tail.forEach((t, i) => { t.rotation.x = (i === 0 ? 0.9 : 0.25) - crouch * 0.6 + (s.mode === 'air' ? -0.4 : 0); t.rotation.y = Math.sin(tnow + i * 0.7) * (0.25 + 0.15 * i); });
     rig.head.rotation.x = crouch * 0.2;
+    if (s.armed) { rig.torso.rotation.x = -1.15; rig.torso.position.y = 0.36; rig.legs[0].rotation.x = rig.legs[1].rotation.x = -1.1; rig.legs[2].rotation.x = rig.legs[3].rotation.x = 0.2; rig.head.rotation.x = 1.0; }
   };
   return rig;
 }
@@ -210,6 +211,29 @@ function makeDogOnBike() {
     rig.ears.forEach((e, i) => (e.rotation.x = -0.3 - Math.min(1.2, (s.speed || 0) * 0.12) + Math.sin(performance.now() * 0.02 + i) * 0.05));
     rig.tail.rotation.y = Math.sin(performance.now() * 0.015) * 0.6; rig.tongue.position.y = -0.09 + Math.sin(performance.now() * 0.03) * 0.01;
     rig.head.rotation.y = steer * 0.6;
+  };
+  return rig;
+}
+
+// ---------------- penguin (Pingo) ----------------
+function makePenguin() {
+  const root = new THREE.Group(), body = grp(0, 0, 0, root), black = mat('#1d2228', { roughness: 0.55 }), white = mat('#f4f2ee', { roughness: 0.6 }), orange = mat('#f29a1d'), yellow = mat('#f5cf3a');
+  const torso = grp(0, 0.38, 0, body);
+  torso.add(sph(0.24, black, 0, 0, -0.02, 1, 1.45, 1)); torso.add(sph(0.2, white, 0, -0.03, 0.06, 0.92, 1.3, 0.75));
+  const head = grp(0, 0.42, 0.02, torso); head.add(sph(0.15, black, 0, 0, 0)); head.add(sph(0.1, white, 0, -0.01, 0.08, 1.1, 0.9, 0.8));
+  for (const s of [-1, 1]) { head.add(sph(0.028, white, s * 0.06, 0.04, 0.12)); head.add(sph(0.016, mat('#111'), s * 0.062, 0.042, 0.142)); head.add(sph(0.035, yellow, s * 0.11, 0.05, 0.05, 1, 0.6, 1.2)); }
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.13, 8), orange); beak.rotation.x = Math.PI / 2; beak.position.set(0, -0.01, 0.17); head.add(beak);
+  const flippers = []; for (const s of [-1, 1]) { const f = grp(s * 0.22, 0.12, 0, torso); f.add(bx(0.04, 0.32, 0.14, black, 0, 0, 0, true)); f.rotation.z = s * 0.25; flippers.push(f); }
+  const feet = []; for (const s of [-1, 1]) { const f = grp(s * 0.09, 0.04, 0.06, body); f.add(bx(0.11, 0.035, 0.16, orange, 0, 0, 0.03)); feet.push(f); }
+  root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  const rig = { kind: 'penguin', root, body, torso, head, flippers, feet, ph: 0 };
+  rig.animate = (s, dt) => {
+    const sp = s.speed || 0; body.rotation.set(0, 0, 0); body.position.set(0, 0, 0); torso.rotation.set(0, 0, 0);
+    if (s.mode === 'slide') { body.rotation.x = Math.PI / 2 - 0.15; body.position.y = 0.2; flippers.forEach((f, i) => (f.rotation.z = (i ? 1 : -1) * 1.2)); head.rotation.x = -1.1; return; }
+    head.rotation.x = 0; rig.ph += dt * (4 + sp * 6); const g = Math.sin(rig.ph), a = Math.min(1, sp / 1.5);
+    body.rotation.z = g * 0.18 * a; feet[0].position.z = 0.06 + g * 0.08 * a; feet[1].position.z = 0.06 - g * 0.08 * a;
+    flippers.forEach((f, i) => (f.rotation.z = (i ? 1 : -1) * (0.25 + (s.mode === 'air' ? 1.1 : Math.abs(g) * 0.3 * a))));
+    if (s.mode === 'air') body.position.y = 0.02;
   };
   return rig;
 }

@@ -4,31 +4,45 @@
 // and parked bicycles that become rideable Bike entities.
 // ============================================================================
 const CAR_VARIANTS = [
-  { name: 'sedan', L: 4.5, W: 1.8, H: 1.45, cabin: [0.5, -0.05], cabinH: 0.52, wb: 2.65 },
-  { name: 'hatch', L: 3.9, W: 1.74, H: 1.5, cabin: [0.58, -0.12], cabinH: 0.58, wb: 2.45 },
-  { name: 'van', L: 4.9, W: 1.92, H: 1.95, cabin: [0.8, -0.05], cabinH: 1.0, wb: 3.0 },
+  { name: 'sedan', L: 4.6, W: 1.82, H: 1.45, cabin: [0.5, -0.05], cabinH: 0.52, wb: 2.7, w: 0.33 },
+  { name: 'hatch', L: 4.0, W: 1.76, H: 1.5, cabin: [0.58, -0.12], cabinH: 0.58, wb: 2.5, w: 0.2 },
+  { name: 'suv', L: 4.7, W: 1.92, H: 1.78, cabin: [0.62, -0.08], cabinH: 0.66, wb: 2.8, w: 0.15 },
+  { name: 'taxi', L: 4.6, W: 1.82, H: 1.45, cabin: [0.5, -0.05], cabinH: 0.52, wb: 2.7, w: 0.08, color: '#f2c21b', sign: true },
+  { name: 'van', L: 5.0, W: 1.95, H: 2.1, cabin: [0.82, -0.04], cabinH: 1.05, wb: 3.1, w: 0.07, color: '#e8e8e6' },
+  { name: 'pickup', L: 5.2, W: 1.9, H: 1.8, cabin: [0.34, 0.1], cabinH: 0.62, wb: 3.1, w: 0.06, bed: true },
+  { name: 'bus', L: 11.5, W: 2.5, H: 3.1, cabin: [0.94, 0], cabinH: 1.5, wb: 6.2, w: 0.04, color: '#c8102e', bus: true },
+  { name: 'police', L: 4.7, W: 1.85, H: 1.5, cabin: [0.5, -0.05], cabinH: 0.55, wb: 2.75, w: 0.04, color: '#f4f6f8', police: true },
 ];
-const CAR_COLORS = ['#c9ccd1', '#f2f2f0', '#1d1f22', '#3a3e44', '#8b1e1e', '#1f4e8c', '#c8a227', '#2f6b3a', '#6b6f75', '#9aa3ab', '#e6e1d4', '#5a2f8a', '#d76b1f'];
+const CAR_COLORS = ['#c9ccd1', '#f2f2f0', '#1d1f22', '#3a3e44', '#8b1e1e', '#1f4e8c', '#c8a227', '#2f6b3a', '#6b6f75', '#9aa3ab', '#e6e1d4', '#5a2f8a', '#d76b1f', '#2b2f36', '#7d0f12', '#0e3b5c', '#b8b2a3'];
 
 function carGeometry(v) {
-  const parts = [], white = [1, 1, 1], glass = [0.1, 0.12, 0.14], trim = [0.16, 0.16, 0.17], grille = [0.08, 0.08, 0.08];
-  const add = (w, h, d, x, y, z, c) => { const g = new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed(); const n = g.attributes.position.count, col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) col.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.deleteAttribute('uv'); parts.push(g); };
+  const parts = [], white = [1, 1, 1], glass = [0.08, 0.1, 0.12], trim = [0.13, 0.13, 0.14], grille = [0.06, 0.06, 0.06], chrome = [0.7, 0.72, 0.75];
+  const push = (g, c) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) col.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (g.attributes.uv) g.deleteAttribute('uv'); parts.push(g); };
+  const rb = (w, h, d, x, y, z, c, r = 0.12) => push(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, h / 2 - 0.01, w / 2 - 0.01)).translate(x, y, z), c);
+  const add = (w, h, d, x, y, z, c) => push(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
   const bodyH = v.H - v.cabinH - 0.32;
-  add(v.W, bodyH, v.L, 0, 0.32 + bodyH / 2, 0, white);                             // lower body
+  rb(v.W, bodyH, v.L, 0, 0.32 + bodyH / 2, 0, white, 0.16);                         // lower body
   const cl = v.L * v.cabin[0], cz = v.L * v.cabin[1], cy = 0.32 + bodyH;
-  add(v.W * 0.9, v.cabinH, cl, 0, cy + v.cabinH / 2, cz, glass);                   // glasshouse
-  add(v.W * 0.92, 0.06, cl * 0.92, 0, cy + v.cabinH + 0.03, cz, white);            // roof
-  for (const s of [-1, 1]) add(0.06, v.cabinH, 0.12, s * v.W * 0.45, cy + v.cabinH / 2, cz + cl / 2 - 0.06, white); // A-pillars
-  add(v.W + 0.04, 0.18, 0.22, 0, 0.42, v.L / 2 - 0.05, trim); add(v.W + 0.04, 0.18, 0.22, 0, 0.42, -v.L / 2 + 0.05, trim); // bumpers
-  add(v.W * 0.5, 0.16, 0.04, 0, 0.62, v.L / 2 + 0.005, grille);
-  for (const s of [-1, 1]) add(0.04, 0.1, v.L * 0.8, s * (v.W / 2 + 0.005), 0.52, 0, trim); // side trims
+  rb(v.W * 0.88, v.cabinH, cl, 0, cy + v.cabinH / 2 - 0.02, cz, glass, 0.14);       // glasshouse
+  rb(v.W * 0.9, 0.07, cl * 0.9, 0, cy + v.cabinH, cz, white, 0.03);                  // roof
+  for (const s of [-1, 1]) { add(0.05, v.cabinH, 0.1, s * v.W * 0.44, cy + v.cabinH / 2, cz + cl / 2 - 0.08, white); add(0.05, v.cabinH, 0.1, s * v.W * 0.44, cy + v.cabinH / 2, cz - cl / 2 + 0.08, white);
+    add(0.04, 0.06, v.L * 0.82, s * (v.W / 2 + 0.003), 0.6, 0, chrome); add(0.06, 0.08, 0.16, s * (v.W / 2 + 0.05), cy + 0.05, cz + cl / 2 - 0.1, trim); } // pillars, trim, mirrors
+  rb(v.W + 0.02, 0.2, 0.24, 0, 0.42, v.L / 2 - 0.08, trim, 0.08); rb(v.W + 0.02, 0.2, 0.24, 0, 0.42, -v.L / 2 + 0.08, trim, 0.08);
+  add(v.W * 0.46, 0.15, 0.04, 0, 0.64, v.L / 2 + 0.01, grille);
+  for (const zz of [v.wb / 2, -v.wb / 2]) for (const s of [-1, 1]) push(new THREE.TorusGeometry(0.37, 0.06, 6, 14, Math.PI).rotateY(Math.PI / 2).translate(s * (v.W / 2 - 0.02), 0.34, zz), trim); // wheel arches
+  if (v.bed) { add(v.W * 0.96, 0.08, v.L * 0.38, 0, cy - 0.02, -v.L * 0.27, trim); for (const s of [-1, 1]) add(0.06, 0.35, v.L * 0.38, s * v.W * 0.47, cy + 0.15, -v.L * 0.27, white); }
+  if (v.bus) { for (let i = 0; i < 6; i++) add(0.02, v.cabinH * 0.7, 1.3, v.W / 2 + 0.005, cy + v.cabinH * 0.5, -v.L / 2 + 1.2 + i * 1.75, glass); add(v.W * 0.8, 0.35, 0.03, 0, cy + v.cabinH - 0.25, v.L / 2 + 0.01, [0.05, 0.05, 0.05]); }
   return mergeGeometries(parts);
 }
 function carLightsGeometry(v) {
   const parts = []; const add = (w, h, d, x, y, z, c) => { const g = new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed(); const n = g.attributes.position.count, col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) col.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.deleteAttribute('uv'); g.deleteAttribute('normal'); parts.push(g); };
-  for (const s of [-1, 1]) { add(0.32, 0.12, 0.05, s * v.W * 0.33, 0.72, v.L / 2 + 0.01, [1, 0.97, 0.85]); add(0.3, 0.12, 0.05, s * v.W * 0.36, 0.78, -v.L / 2 - 0.01, [0.9, 0.05, 0.03]); }
+  for (const s of [-1, 1]) { add(0.34, 0.1, 0.05, s * v.W * 0.33, 0.72, v.L / 2 + 0.01, [1, 0.97, 0.85]); add(0.34, 0.12, 0.05, s * v.W * 0.36, 0.8, -v.L / 2 - 0.01, [0.9, 0.05, 0.03]); }
+  const top = v.H + 0.02;
+  if (v.sign) add(0.55, 0.16, 0.22, 0, top + 0.08, v.L * v.cabin[1], [1, 0.95, 0.6]);
+  if (v.police) { add(0.5, 0.12, 0.25, -0.28, top + 0.06, v.L * v.cabin[1], [0.05, 0.25, 1]); add(0.5, 0.12, 0.25, 0.28, top + 0.06, v.L * v.cabin[1], [1, 0.05, 0.05]); }
+  if (v.bus) add(v.W * 0.7, 0.25, 0.03, 0, v.H - 0.3, v.L / 2 + 0.02, [1, 0.6, 0.1]);
   return mergeGeometries(parts);
 }
 
@@ -44,8 +58,8 @@ class CarSystem {
       const l = new THREE.InstancedMesh(carLightsGeometry(v), this.lightMat, this.max); l.frustumCulled = false; l.count = 0; scene.add(l);
       return { body: m, lights: l };
     });
-    const wg = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14); wg.rotateZ(Math.PI / 2);
-    const wc = new Float32Array(wg.attributes.position.count * 3); for (let i = 0; i < wc.length / 3; i++) { const p = Math.abs(wg.attributes.position.getX(i)) > 0.11 ? 0.55 : 0.07; wc.set([p, p, p], i * 3); }
+    const wg = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 20, 1); wg.rotateZ(Math.PI / 2);
+    const wc = new Float32Array(wg.attributes.position.count * 3); for (let i = 0; i < wc.length / 3; i++) { const x = Math.abs(wg.attributes.position.getX(i)), r = Math.hypot(wg.attributes.position.getY(i), wg.attributes.position.getZ(i)); const p = x > 0.11 && r < 0.3 ? 0.72 : 0.05; wc.set([p, p, p], i * 3); }
     wg.setAttribute('color', new THREE.BufferAttribute(wc, 3));
     this.wheels = new THREE.InstancedMesh(wg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), this.max * 4);
     this.wheels.frustumCulled = false; this.wheels.castShadow = true; scene.add(this.wheels);
@@ -61,7 +75,10 @@ class CarSystem {
   dims(c) { return CAR_VARIANTS[c.variant]; }
   alloc() { for (const c of this.cars) if (c.mode === 'off') return c; return null; }
   setupCar(c, mode) {
-    c.mode = mode; c.variant = this.R() < 0.62 ? 0 : this.R() < 0.75 ? 1 : 2; c.color.set(CAR_COLORS[(this.R() * CAR_COLORS.length) | 0]);
+    c.mode = mode; let r = this.R() * CAR_VARIANTS.reduce((s, x) => s + x.w, 0); c.variant = 0;
+    for (let i = 0; i < CAR_VARIANTS.length; i++) { r -= CAR_VARIANTS[i].w; if (r <= 0) { c.variant = i; break; } }
+    if (mode === 'parked' && CAR_VARIANTS[c.variant].bus) c.variant = 0;
+    const V = CAR_VARIANTS[c.variant]; c.color.set(V.color || CAR_COLORS[(this.R() * CAR_COLORS.length) | 0]);
     c.health = 100; c.vx = c.vz = c.yawRate = c.steer = c.speed = 0; c.pitch = c.roll = c.pitchV = c.rollV = 0; c.turn = null; c.waitT = c.idleT = 0; c.factor = 0.8 + this.R() * 0.35; c.driven = false; c.loseT = 0;
   }
   // ---------- spawning ----------
@@ -234,8 +251,8 @@ class CarSystem {
     this.render(ctx);
   }
   render(ctx) {
-    const counts = [0, 0, 0], m = this._m, q = this._q, e = this._e, p = this._p, s = this._s, w2 = this._m2;
-    const night = WorldUniforms.uNight.value; this.lightMat.color.setScalar(0.45 + night * 1.6);
+    const counts = CAR_VARIANTS.map(() => 0), m = this._m, q = this._q, e = this._e, p = this._p, s = this._s, w2 = this._m2;
+    const night = WorldUniforms.uNight.value; this.lightMat.color.setScalar(0.55 + night * 1.6);
     let wi = 0; const tmpC = this._tc || (this._tc = new THREE.Color());
     for (const c of this.cars) {
       if (c.mode === 'off') continue;
@@ -246,7 +263,7 @@ class CarSystem {
       tmpC.copy(c.color).multiplyScalar(0.35 + 0.65 * (c.health / 100)); mi.body.setColorAt(i, tmpC);
       for (let k = 0; k < 4; k++) {
         const front = k < 2, side = k % 2 ? 1 : -1;
-        e.set(c.wheelA, front ? c.steer : 0, 0); q.setFromEuler(e); p.set(side * (v.W / 2 - 0.12), 0.34, (front ? 1 : -1) * v.wb / 2); w2.compose(p, q, s);
+        e.set(c.wheelA, front ? c.steer : 0, 0); q.setFromEuler(e); p.set(side * (v.W / 2 - 0.12), 0.34, (front ? 1 : -1) * v.wb / 2); s.setScalar(v.bus ? 1.45 : 1); w2.compose(p, q, s); s.setScalar(1);
         this.wheels.setMatrixAt(wi++, w2.premultiply(m));
       }
     }
