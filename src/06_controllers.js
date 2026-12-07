@@ -150,7 +150,7 @@ function updateFooted(ch, dt, input, ctx, P) {
   else if (ch.state === 'air') ch.anim = { mode: 'air', speed: sp, vy: ch.vel.y };
   else if (isCat && ch.charge > 0.05) ch.anim = { mode: 'charge', speed: 0 };
   else ch.anim = { mode: crouch && !isPeng ? 'crouch' : sp < 0.15 ? 'idle' : 'walk', speed: sp, lean: clamp((ch.turnRate || 0) * sp * 0.012, -0.22, 0.22), accel: has ? 1 : 0 };
-  ch.anim.aim = !!ch.armedGun; ch.anim.armed = !!ch.armed; ch.anim.aimPitch = ch.armedGun ? clamp(-(ctx.camPitch - 0.3), -0.8, 0.8) : 0;
+  ch.anim.aim = !!ch.armedGun && (ch.aimT > 0 || !(ch.type === 'male' || ch.type === 'female')); ch.anim.armed = !!ch.armed; ch.anim.aimPitch = ch.armedGun ? clamp(-(ctx.camPitch - 0.3), -0.8, 0.8) : 0;
   ch.syncRig();
 }
 

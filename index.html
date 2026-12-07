@@ -35,9 +35,21 @@
   #help table { border-collapse: collapse; width: 100%; }
   #help td { padding: 2px 6px; vertical-align: top; }
   #help td:first-child { color: var(--acc); white-space: nowrap; font-weight: 600; width: 1%; }
-  #bigmap { position: fixed; inset: 0; display: none; background: rgba(6,8,10,.88); z-index: 5; cursor: crosshair; }
-  #bigmap canvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); border: 1px solid var(--line); border-radius: 8px; }
-  #bigmap .cap { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); color: var(--mut); }
+  #bigmap { position: fixed; inset: 0; display: none; flex-direction: column; background: rgba(6,8,10,.9); z-index: 6; }
+  #bigmap .cap { padding: calc(10px + env(safe-area-inset-top)) 56px 6px; text-align: center; color: #fff; font: 600 14px system-ui; }
+  #bigmap .cap span { color: var(--mut); font-weight: 400; }
+  #bm-body { flex: 1; display: flex; gap: 12px; padding: 4px calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); min-height: 0; }
+  #bm-mapbox { flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  #bigmap-c { border: 1px solid var(--line); border-radius: 8px; cursor: crosshair; touch-action: none; }
+  #bm-list { width: 270px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; -webkit-overflow-scrolling: touch; }
+  .bm-item { background: rgba(255,255,255,.07); border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; color: #fff; cursor: pointer; font: 600 13px system-ui; text-align: left; display: flex; gap: 8px; align-items: center; }
+  .bm-item:hover, .bm-item:active { background: rgba(255,207,74,.22); border-color: #ffcf4a; }
+  .bm-item .n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #ffcf4a; color: #111; display: grid; place-items: center; font-size: 12px; }
+  .bm-item small { display: block; color: var(--mut); font-weight: 400; font-size: 11px; }
+  #bm-close { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; font-size: 18px; cursor: pointer; }
+  #minimap-wrap { cursor: pointer; pointer-events: auto; }
+  @media (max-aspect-ratio: 1/1) { #bm-body { flex-direction: column; } #bm-list { width: auto; max-height: 40vh; } }
+  @media (max-height: 500px) and (min-aspect-ratio: 1/1) { #bm-list { width: 210px; } .bm-item { padding: 6px 8px; font-size: 12px; } }
   #start { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
     background: radial-gradient(1200px 700px at 50% 35%, rgba(30,50,80,.55), rgba(5,7,10,.94)); }
   #start .card { width: min(720px, 94vw); padding: 26px 30px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line); }
@@ -166,7 +178,7 @@
 <div id="feed"></div>
 <div id="perf" class="panel"></div>
 <div id="attrib">Map data © OpenStreetMap contributors (ODbL)</div>
-<div id="bigmap"><div class="cap">Click anywhere to travel there with the active character · M / Esc to close</div><canvas id="bigmap-c"></canvas></div>
+<div id="bigmap"><div class="cap">🗺️ Udhëtim i shpejtë <span>· prek një vend (ose kudo në hartë) për t'u teleportuar · M / Esc mbyll</span></div><div id="bm-close">✕</div><div id="bm-body"><div id="bm-mapbox"><canvas id="bigmap-c"></canvas></div><div id="bm-list"></div></div></div>
 
 <div id="help" class="panel"></div>
 
@@ -280,7 +292,7 @@ const GEO = {
   unproject(x, z) { return { lat: this.lat0 - z / this.mLat, lon: this.lon0 + x / this.mLon }; },
 };
 GEO.init();
-const WORLD_HALF = 3200;           // playable square: 6.4 km × 6.4 km at 1:1
+const WORLD_HALF = 4800;           // playable square: 9.6 km × 9.6 km at 1:1 (reaches Kolegji AAB in the west)
 
 // ---------- terrain (analytic so physics and mesh agree) ---------------------
 function vnoise(x, z) {
@@ -292,6 +304,8 @@ function vnoise(x, z) {
 function fbm(x, z) { return vnoise(x, z) * 0.55 + vnoise(x * 2.1 + 17, z * 2.1 - 9) * 0.28 + vnoise(x * 4.3 - 5, z * 4.3 + 31) * 0.17; }
 // Elevation relative to Skanderbeg Square (~652 m ASL). Shapes: Sunny Hill/Mati to the
 // east, Gërmia hills rising NE toward ~850–900 m, Dragodan/Arbëria to the west.
+// flattened building pads (Kolegji AAB campus): [x, z] from GEO, flat inside r1, blended out to r2
+const FLAT_PADS = [{ x: -4243.8, z: 2643.7, r1: 130, r2: 210 }];
 function terrainAnalytic(x, z) {
   let h = 0;
   h += 55 * smooth(300, 1800, x);
@@ -299,9 +313,12 @@ function terrainAnalytic(x, z) {
   h += 48 * smooth(-500, -2300, x) * (0.7 + 0.3 * smooth(-800, 800, z));
   h -= 14 * smooth(700, 2800, z);
   const r = Math.hypot(x, z);
-  h += (1.5 + 16 * smooth(700, 2600, r)) * fbm(x * 0.0021, z * 0.0021);
+  h -= 72 * smooth(-2700, -4300, x); // down to the Fushë Kosovë plain
+  h += (1.5 + 16 * smooth(700, 2600, r)) * fbm(x * 0.0021, z * 0.0021) * (1 - 0.8 * smooth(-3000, -4200, x));
+  for (const p of FLAT_PADS) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r2) { if (p.h === undefined) { p.h = 0; const hh = terrainAnalyticRaw(p.x, p.z); p.h = hh; } h += (p.h - h) * (1 - smooth(p.r1, p.r2, d)); } }
   return h;
 }
+function terrainAnalyticRaw(x, z) { const save = FLAT_PADS.length; const pads = FLAT_PADS.splice(0, save); const h = terrainAnalytic(x, z); FLAT_PADS.push(...pads); return h; }
 
 let terrainH = terrainAnalytic;
 const setTerrainFn = (fn) => { terrainH = fn; };
@@ -310,7 +327,7 @@ const setTerrainFn = (fn) => { terrainH = fn; };
 const BINDINGS = {
   fwd: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'],
   camL: ['ArrowLeft'], camR: ['ArrowRight'], camU: ['ArrowUp'], camD: ['ArrowDown'],
-  attack: ['KeyF'], nextWeapon: ['KeyX'], drop: ['KeyG'], jetpack: ['KeyJ'], minigame: ['KeyB'], locker: ['KeyL'], confirm: ['Enter', 'NumpadEnter'],
+  attack: ['KeyF'], aim: ['Mouse2'], nextWeapon: ['KeyX'], drop: ['KeyG'], jetpack: ['KeyJ'], minigame: ['KeyB'], locker: ['KeyL'], confirm: ['Enter', 'NumpadEnter'],
   jump: ['Space'], sprint: ['ShiftLeft', 'ShiftRight'], crouch: ['KeyC', 'ControlLeft'], interact: ['KeyE'],
   punch: ['KeyF'], horn: ['KeyQ'], map: ['KeyM'], help: ['KeyH'], next: ['Tab'], pause: ['KeyP'],
   c1: ['Digit1'], c2: ['Digit2'], c3: ['Digit3'], c4: ['Digit4'], c5: ['Digit5'], c6: ['Digit6'],
@@ -338,8 +355,9 @@ const Input = {
       if (this.locked || this.dragging) { this.mdx += e.movementX || 0; this.mdy += e.movementY || 0; }
       else if (e.target === canvas && this.hoverLook) { this.mdx += (e.movementX || 0) * 0.6; this.mdy += (e.movementY || 0) * 0.6; }
     });
-    canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && this.locked) { this.edge.add('Mouse0'); this.down.add('Mouse0'); } });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.down.delete('Mouse0'); });
+    canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && this.locked) { this.edge.add('Mouse0'); this.down.add('Mouse0'); } if (e.button === 2) this.down.add('Mouse2'); });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.down.delete('Mouse0'); if (e.button === 2) this.down.delete('Mouse2'); });
     canvas.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
   },
   hoverLook: true,
@@ -504,7 +522,7 @@ const DISTRICTS_LL = [
   ['Kodra e Diellit', 42.6590, 21.1800], ['Mati 1', 42.6640, 21.1760], ['Velania', 42.6560, 21.1720],
   ['Lakrishte', 42.6500, 21.1650], ['Kalabria', 42.6450, 21.1560], ['Tophane', 42.6705, 21.1630],
   ['Kodra e Trimave', 42.6730, 21.1720], ['Bregu i Diellit', 42.6520, 21.1760], ['Gërmia', 42.6730, 21.1950],
-  ['Emshir', 42.6400, 21.1650], ['Lagjja e Muhaxherëve', 42.6690, 21.1520],
+  ['Emshir', 42.6400, 21.1650], ['Lagjja e Muhaxherëve', 42.6690, 21.1520], ['Zona Industriale', 42.6430, 21.1180],
 ];
 
 // Main arteries (approximate geometry, real names). [lat,lon] pairs.
@@ -526,6 +544,7 @@ const BAKED_ROADS = [
   ['Rruga Prishtinë–Pejë (M9)', 'primary', [[42.6600, 21.1500], [42.6610, 21.1440], [42.6620, 21.1370], [42.6630, 21.1300], [42.6640, 21.1230], [42.6650, 21.1150]]],
   ['Rruga Prishtinë–Graçanicë', 'primary', [[42.6480, 21.1640], [42.6440, 21.1655], [42.6400, 21.1675], [42.6370, 21.1690], [42.6340, 21.1705]]],
   ['Rruga Lidhja e Pejës', 'tertiary', [[42.6510, 21.1610], [42.6495, 21.1625], [42.6480, 21.1640]]],
+  ['Rruga Elez Berisha', 'primary', [[42.6474, 21.1250], [42.6455, 21.1212], [42.6436, 21.1176], [42.6418, 21.1143], [42.6402, 21.1100], [42.6390, 21.1060]]],
   ['Rruga Ilaz Agushi', 'footway', [[42.6655, 21.1658], [42.6662, 21.1665], [42.6664, 21.1680], [42.6670, 21.1695]]],
 ];
 const BAKED_PARKS = [
@@ -635,7 +654,7 @@ function osmToWorldData(json) {
 // ---- live OpenStreetMap download (Overpass API) with Cache-API persistence ----
 const OVERPASS_ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 function overpassQuery(withBuildings) {
-  const bb = '42.636,21.122,42.690,21.205', bbB = '42.652,21.148,42.672,21.178';
+  const bb = '42.632,21.104,42.690,21.205', bbB = '42.652,21.148,42.672,21.178';
   return `[out:json][timeout:90];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|residential|unclassified|living_street|pedestrian)$"](${bb});`
     + (withBuildings ? `way["building"](${bbB});` : '') + `way["leisure"="park"](${bb});way["landuse"="forest"](${bb}););out geom;`;
 }
@@ -862,7 +881,7 @@ class World {
 
   // ---------------- terrain ----------------
   buildTerrain(data) {
-    const SEG = this.quality === 'low' ? 200 : 320, S = WORLD_HALF * 2;
+    const SEG = this.quality === 'low' ? 280 : 440, S = WORLD_HALF * 2;
     const geo = new THREE.PlaneGeometry(S, S, SEG, SEG); geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
     const c = new THREE.Color(), urbanC = new THREE.Color('#6d725e'), grassC = new THREE.Color('#4d6a31'),
@@ -1120,10 +1139,10 @@ class World {
   }
   buildSpecials(data) {
     const R = mulberry32(606), M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, ...o }), white = M('#f1eee6'), dome = M('#6f8796', { metalness: 0.5, roughness: 0.35 }), red = M('#c1121f'), dark = M('#2b2d31');
-    const edges = this.edges.filter((e) => e.car && e.sw > 0 && e.len > 40), want = [['mosque', 9], ['petrol', 6], ['church', 2]];
+    const edges = this.edges.filter((e) => e.car && e.sw > 0 && e.len > 40), want = [['mosque', 9], ['petrol', 6], ['church', 2], ['crane', 12], ['mall', 4]];
     for (const [kind, n] of want) for (let k = 0, t = 0; k < n && t < 400; t++) {
-      const e = edges[(R() * edges.length) | 0]; if (!e) break; const A = this.nodes[e.a], r = Math.hypot(A.x + 150, A.z - 300); if (r < 500 || r > 2000) continue;
-      const side = R() < 0.5 ? 1 : -1, W = kind === 'petrol' ? 26 : kind === 'church' ? 18 : 16, D = kind === 'petrol' ? 20 : kind === 'church' ? 28 : 16;
+      const e = edges[(R() * edges.length) | 0]; if (!e) break; const A = this.nodes[e.a], r = Math.hypot(A.x + 150, A.z - 300); if (r < (kind === 'mall' ? 1200 : kind === 'crane' ? 350 : 500) || r > (kind === 'mall' ? 4200 : kind === 'crane' ? 2600 : 2000)) continue;
+      const side = R() < 0.5 ? 1 : -1, W = kind === 'petrol' ? 26 : kind === 'church' ? 18 : kind === 'mall' ? 70 : kind === 'crane' ? 22 : 16, D = kind === 'petrol' ? 20 : kind === 'church' ? 28 : kind === 'mall' ? 64 : kind === 'crane' ? 18 : 16;
       const s = e.len * (0.3 + R() * 0.4), off = e.halfW + e.sw + 2 + D / 2, cx = A.x + e.ux * s - e.uz * side * off, cz = A.z + e.uz * s + e.ux * side * off;
       const pts = this.rectPts(cx, cz, e.ux, e.uz, W, D); if (this.overlapsAny(pts, 1) || !this.roadClear(cx, cz, 1)) continue; let ok = true; for (let i = 0; i < 8 && ok; i += 2) ok = this.roadClear(pts[i], pts[i + 1], 0.3); if (!ok) continue;
       const g = new THREE.Group(), gy = terrainH(cx, cz); g.position.set(cx, gy, cz); g.rotation.y = Math.atan2(-e.uz, e.ux) + (side > 0 ? Math.PI : 0); const B = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y + h / 2, z); g.add(b); return b; };
@@ -1134,6 +1153,25 @@ class World {
       else if (kind === 'church') { const brick = M('#a8553a'); B(12, 11, 24, brick, 0, -0.5, 0); const rf = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 24, 3), M('#5b2a1e')); rf.scale.set(7.5, 1, 4.5); rf.rotation.x = -Math.PI / 2; rf.position.y = 12.6; g.add(rf);
         B(5, 26, 5, brick, 0, -0.5, 13); const sp = new THREE.Mesh(new THREE.ConeGeometry(3.6, 8, 4), M('#4b2a1e')); sp.rotation.y = Math.PI / 4; sp.position.set(0, 29.5, 13); g.add(sp); B(0.3, 3, 0.3, M('#d4af37', { metalness: 0.8 }), 0, 33.3, 13);
         this.addCollider(pts, gy - 1, gy + 11); }
+      else if (kind === 'crane') { // unfinished concrete frame + tower crane
+        const conc = M('#a7a49d', { roughness: 0.95 }), yel = M('#f2b705', { roughness: 0.5, metalness: 0.3 }), fl = 6 + ((R() * 7) | 0), done = fl - 2 - ((R() * 2) | 0);
+        for (let f = 0; f <= fl; f++) { B(20, 0.3, 16, conc, 0, f * 3.2 - 0.3, 0); if (f < fl) for (const x of [-9.6, -3.2, 3.2, 9.6]) for (const z of [-7.6, 0, 7.6]) B(0.45, 2.9, 0.45, conc, x, f * 3.2, z);
+          if (f < done && f > 0) { B(20, 2.9, 0.25, M(f % 2 ? '#b5523b' : '#a94b36'), 0, f * 3.2, -7.9); B(0.25, 2.9, 16, M('#ad4f38'), -9.9, f * 3.2, 0); } }
+        const scaf = M('#6f7378', { metalness: 0.6 }); for (let f = 0; f < fl; f++) B(20.6, 0.08, 0.9, scaf, 0, f * 3.2 + 1.5, 8.6);
+        const top = fl * 3.2 + 14, mx = 13; B(1.6, top, 1.6, yel, mx, -0.5, -4); B(3, 3.2, 3, M('#3b3f44'), mx, top - 0.5, -4);
+        const jib = new THREE.Group(); jib.position.set(mx, top + 2.7, -4); g.add(jib); const jb = (w2, h2, d2, m2, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, d2), m2); b.position.set(x, y, z); b.castShadow = true; jib.add(b); return b; };
+        jb(42, 1.2, 1.2, yel, -16, 0.6, 0); jb(12, 1.2, 1.2, yel, 9, 0.6, 0); jb(3, 2.4, 2.6, M('#7d8186'), 13.5, -0.4, 0); jb(0.3, 5, 0.3, yel, 0, 3.4, 0);
+        const cab = jb(0.06, 18, 0.06, M('#222'), -24, -8.4, 0); void cab; jb(1.4, 0.6, 1.4, M('#333'), -24, -17.6, 0); jb(3, 0.4, 2, M('#8a5a34'), -24, -18.4, 0);
+        jib.rotation.y = R() * TAU; (this.cranes ||= []).push(jib);
+        this.addCollider(pts, gy - 1, gy + fl * 3.2); const cs0 = Math.cos(g.rotation.y), sn0 = Math.sin(g.rotation.y); this.addCollider(this.rectPts(cx + mx * cs0 - 4 * sn0, cz - mx * sn0 - 4 * cs0, cs0, -sn0, 1.6, 1.6), gy - 1, gy + top, 'prop'); }
+      else if (kind === 'mall') { // shopping centre with a parking lot in front
+        const cl = M('#e4e1da'), gl = M('#8fb0c4', { metalness: 0.6, roughness: 0.12 }); B(56, 13, 36, cl, 0, -0.5, -12); B(54, 7, 0.3, gl, 0, 0.3, 6.1); B(20, 15, 4, M('#20242a'), 0, -0.5, 7.5);
+        const names = ['QENDRA TREGTARE', 'PRISHTINA MALL', 'GRAND STORE', 'ALBI CENTER']; const st = canvasTex(1024, 160, (c2, w2, h2) => { c2.fillStyle = '#20242a'; c2.fillRect(0, 0, w2, h2); c2.fillStyle = '#ff5a5f'; c2.font = 'bold 110px system-ui'; c2.textAlign = 'center'; c2.fillText(names[k % 4], w2 / 2, 120); });
+        const sgn = new THREE.Mesh(new THREE.PlaneGeometry(19, 3), new THREE.MeshStandardMaterial({ map: st, emissive: '#ffffff', emissiveMap: st, emissiveIntensity: 0.45 })); sgn.position.set(0, 12, 9.55); g.add(sgn); this.lampMats.push(sgn.material);
+        const lot = canvasTex(512, 256, (c2, w2, h2) => { c2.fillStyle = '#3a3d42'; c2.fillRect(0, 0, w2, h2); c2.strokeStyle = '#f2f2f2'; c2.lineWidth = 3; for (let i = 0; i <= 16; i++) { const x = 16 + i * 30; c2.beginPath(); c2.moveTo(x, 10); c2.lineTo(x, 100); c2.moveTo(x, 156); c2.lineTo(x, 246); c2.stroke(); } });
+        const lp = new THREE.Mesh(new THREE.PlaneGeometry(68, 24), new THREE.MeshStandardMaterial({ map: lot, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 })); lp.rotation.x = -Math.PI / 2; lp.position.set(0, 0.06, 20); g.add(lp);
+        for (let i = 0; i < 6; i++) { B(0.2, 7, 0.2, M('#555'), -30 + i * 12, 0, 20); B(1.2, 0.2, 0.4, M('#ddd', { emissive: '#ffe6b0', emissiveIntensity: 0.6 }), -30 + i * 12, 7, 20); }
+        const cs1 = Math.cos(g.rotation.y), sn1 = Math.sin(g.rotation.y); this.addCollider(this.rectPts(cx - 12 * sn1, cz - 12 * cs1, cs1, -sn1, 56, 36), gy - 1, gy + 12.5); }
       else { B(26, 0.6, 14, M('#f4f4f2'), 0, 5.4, 0); for (const x of [-9, 0, 9]) B(0.5, 5.4, 0.5, dark, x, 0, 0); B(26, 1.1, 14.2, red, 0, 5.2, 0);
         for (const x of [-7, 7]) { B(1, 1.6, 0.6, M('#e9ecef'), x, 0, 0); B(1.1, 0.4, 0.7, red, x, 1.6, 0); }
         B(14, 4, 6, M('#e9ecef'), 0, -0.3, -9); const sg = canvasTex(256, 128, (c, w2, h) => { c.fillStyle = '#c1121f'; c.fillRect(0, 0, w2, h); c.fillStyle = '#fff'; c.font = 'bold 54px system-ui'; c.textAlign = 'center'; c.fillText('PETROL', w2 / 2, 84); });
@@ -1394,6 +1432,11 @@ class World {
   }
 
   // ---------------- queries used by gameplay ----------------
+  solidAt(x, z) { // a collider tall enough to block a person standing on the ground here
+    if (this.photo) return null; const list = this.colGrid.query(x, z, x, z, this._tmp), h = terrainH(x, z);
+    for (const c of list) if (x >= c.minx && x <= c.maxx && z >= c.minz && z <= c.maxz && c.y1 > h + 1.2 && c.y0 < h + 2 && pointInPoly(c.pts, x, z)) return c;
+    return null;
+  }
   pointInBuilding(x, z) {
     if (this.photo) return null;
     const list = this.colGrid.query(x, z, x, z, this._tmp);
@@ -1991,7 +2034,7 @@ function makePenguin() {
 // cross-fades). Mixamo walk/run/idle clips are retargeted between skeletons.
 // Falls back to the primitive rigs if a model fails to load.
 // ============================================================================
-const MODEL_FILES = { male: 'assets/models/Soldier.glb', female: 'assets/models/Michelle.glb', bird: 'assets/models/Stork.glb', car: 'assets/models/ferrari.glb' };
+const MODEL_FILES = { male: 'assets/models/Soldier.glb', yll: 'assets/models/readyplayer.me.glb', female: 'assets/models/Michelle.glb', bird: 'assets/models/Stork.glb', car: 'assets/models/ferrari.glb' };
 const Models = {
   gltf: {}, clips: {},
   async load(report) {
@@ -2010,6 +2053,11 @@ const Models = {
       try { fem.retargeted = {}; for (const name of ['Idle', 'Walk', 'Run']) if (this.clips[name]) fem.retargeted[name] = retargetMixamo(sold, fem, this.clips[name]); }
       catch (e) { console.warn('retarget failed', e); fem.retargeted = null; }
     }
+    const yll = this.gltf.yll; // Ready Player Me avatar: Mixamo bone names without the prefix
+    if (sold && yll) {
+      try { yll.retargeted = {}; for (const name of ['Idle', 'Walk', 'Run']) if (this.clips[name]) yll.retargeted[name] = retargetMixamo(sold, yll, this.clips[name], 30, (n) => 'mixamorig' + n); }
+      catch (e) { console.warn('retarget yll failed', e); yll.retargeted = null; }
+    }
     return this;
   },
   findSkinned(root) { let s = null; root.traverse((o) => { if (!s && o.isSkinnedMesh) s = o; }); return s; },
@@ -2019,7 +2067,7 @@ const Models = {
 let REST_MODE = 'clip';
 // Soldier faces -Z, Michelle faces +Z: conjugate world-space deltas by a 180° turn about Y
 const FLIP = new THREE.Quaternion(0, 1, 0, 0), FLIP_INV = FLIP.clone().invert();
-function retargetMixamo(src, dst, clip, fps = 30) {
+function retargetMixamo(src, dst, clip, fps = 30, mapName = (n) => n) {
   const sRoot = src.scene, dRoot = dst.scene, tpose = (g) => g.animations.find((a) => a.name === 'TPose');
   const bonesOf = (root) => { const m = {}; root.traverse((o) => { if (o.isBone) m[o.name] = o; }); return m; };
   const sB = bonesOf(sRoot), dB = bonesOf(dRoot), q = new THREE.Quaternion(), inv = new THREE.Quaternion();
@@ -2037,8 +2085,8 @@ function retargetMixamo(src, dst, clip, fps = 30) {
     const W = {};
     for (const b of order) {
       const pW = b.parent && W[b.parent.name] ? W[b.parent.name] : b.parent.getWorldQuaternion(new THREE.Quaternion());
-      const s = sB[b.name]; let w;
-      if (s && sRest[b.name]) { s.getWorldQuaternion(q); inv.copy(sRest[b.name]).invert(); const d = q.clone().multiply(inv); d.premultiply(FLIP).multiply(FLIP_INV); w = d.multiply(dRest[b.name]); }
+      const sn = mapName(b.name), s = sB[sn]; let w;
+      if (s && sRest[sn]) { s.getWorldQuaternion(q); inv.copy(sRest[sn]).invert(); const d = q.clone().multiply(inv); d.premultiply(FLIP).multiply(FLIP_INV); w = d.multiply(dRest[b.name]); }
       else w = pW.clone().multiply(dRestLocal[b.name]);
       W[b.name] = w; const local = pW.clone().invert().multiply(w); local.toArray(vals[b.name], f * 4);
     }
@@ -2052,14 +2100,24 @@ let BEND_SIGN = 1; // +1: positive angle about +X swings a limb backwards (calib
 
 // ---- skinned human rig with the same animate(state, dt) contract as the primitive rigs ----
 function makeSkinnedHuman(kind, tint = null) {
-  const g = Models.gltf[kind]; if (!g) return null;
-  const clips = kind === 'female' ? g.retargeted : { Idle: Models.clips.Idle, Walk: Models.clips.Walk, Run: Models.clips.Run };
+  const useYll = kind === 'male' && Models.gltf.yll && Models.gltf.yll.retargeted;
+  const g = useYll ? Models.gltf.yll : Models.gltf[kind]; if (!g) return null;
+  const clips = kind === 'female' || useYll ? g.retargeted : { Idle: Models.clips.Idle, Walk: Models.clips.Walk, Run: Models.clips.Run };
   if (!clips || !clips.Walk) return null;
   const model = SkeletonUtils.clone(g.scene);
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body); body.add(model);
-  model.rotation.y = kind === 'male' ? Math.PI : 0; // Soldier faces -Z, Michelle +Z; our rigs face +Z
+  model.rotation.y = kind === 'male' && !useYll ? Math.PI : 0; // Soldier faces -Z, Michelle +Z; our rigs face +Z
   model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
-    if (tint) { o.material = o.material.clone(); o.material.color.multiply(tint); } } });
+    if (tint && (!useYll || /Outfit/.test(o.name))) { o.material = o.material.clone(); o.material.color.multiply(useYll ? tint.clone().multiplyScalar(1.15) : tint); } } });
+  if (useYll) { // modern look: no cowboy hat, short dark hair, dark suit
+    let head = null; model.traverse((o) => { if (o.isBone && o.name === 'Head') head = o; });
+    model.traverse((o) => { if (!o.isMesh) return; if (o.name === 'Mesh' || /Headwear/.test(o.material.name)) o.visible = false;
+      if (!tint && /Outfit_Top/.test(o.name)) { o.material = o.material.clone(); o.material.color.set('#4b5672'); }
+      if (!tint && /Outfit_Bottom/.test(o.name)) { o.material = o.material.clone(); o.material.color.set('#3c414c'); } });
+    if (head) { model.updateMatrixWorld(true); const ws = head.getWorldScale(new THREE.Vector3()).x || 1;
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.106, 20, 12, 0, TAU, 0, Math.PI * 0.6), new THREE.MeshStandardMaterial({ color: tint ? '#2b1d14' : '#1c140f', roughness: 0.9 }));
+      hair.scale.set(1 / ws * 0.93, 1 / ws * 0.95, 1 / ws * 1.07); hair.position.set(0, 0.098 / ws, -0.016 / ws); hair.castShadow = true; head.add(hair); }
+  }
   const mixer = new THREE.AnimationMixer(model);
   const act = {}; for (const k of ['Idle', 'Walk', 'Run']) { act[k] = mixer.clipAction(clips[k]); act[k].play(); act[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
   const bones = {}; model.traverse((o) => { if (o.isBone) bones[o.name.replace('mixamorig', '').replace(':', '')] = o; });
@@ -2070,6 +2128,18 @@ function makeSkinnedHuman(kind, tint = null) {
   const bend = (name, ang, axis = AX.x) => { const b = bones[name]; if (!b || !b.parent) return;
     root.getWorldQuaternion(qR); aW.copy(axis).applyQuaternion(qR); q.setFromAxisAngle(aW, ang);
     b.getWorldQuaternion(qW); b.parent.getWorldQuaternion(qP); qW.premultiply(q); b.quaternion.copy(qP.invert().multiply(qW)); b.updateMatrixWorld(true); };
+  // two-bone IK in world space: elbow bends toward `pole`, the hand ends at `T`
+  const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), vD = new THREE.Vector3(), vP = new THREE.Vector3(), vE = new THREE.Vector3(), qU = new THREE.Quaternion();
+  const rotWorld = (b, from, to) => { qU.setFromUnitVectors(from, to); b.getWorldQuaternion(qW); b.parent.getWorldQuaternion(qP); qW.premultiply(qU); b.quaternion.copy(qP.invert().multiply(qW)); b.updateMatrixWorld(true); };
+  const ik = (side, T, pole) => { const U = bones[side + 'Arm'], L = bones[side + 'ForeArm'], H = bones[side + 'Hand']; if (!U || !L || !H) return;
+    U.getWorldPosition(vA); L.getWorldPosition(vB); H.getWorldPosition(vC); const la = vA.distanceTo(vB), lb = vB.distanceTo(vC);
+    vD.subVectors(T, vA); const d = clamp(vD.length(), 0.05, (la + lb) * 0.999); vD.normalize();
+    const cosA = clamp((la * la + d * d - lb * lb) / (2 * la * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+    vP.copy(pole).addScaledVector(vD, -pole.dot(vD)).normalize(); vE.copy(vA).addScaledVector(vD, la * cosA).addScaledVector(vP, la * sinA);
+    rotWorld(U, vB.clone().sub(vA).normalize(), vE.clone().sub(vA).normalize());
+    L.getWorldPosition(vB); H.getWorldPosition(vC); vE.copy(vA).addScaledVector(vD, d); rotWorld(L, vC.clone().sub(vB).normalize(), vE.sub(vB).normalize()); };
+  const F = new THREE.Vector3(), Rt = new THREE.Vector3(), Up = new THREE.Vector3(0, 1, 0), S = new THREE.Vector3(), Tg = new THREE.Vector3(), Pl = new THREE.Vector3();
+  const frame = (yaw) => { F.set(Math.sin(yaw), 0, Math.cos(yaw)); Rt.set(-Math.cos(yaw), 0, Math.sin(yaw)); };
   rig.handPos = (out) => { const b = bones.RightHand; return b ? b.getWorldPosition(out) : out.set(root.position.x, root.position.y + 1.2, root.position.z); };
   rig.animate = (s, dt) => {
     const sp = s.speed || 0, mode = s.mode || 'idle';
@@ -2099,8 +2169,27 @@ function makeSkinnedHuman(kind, tint = null) {
       bend('LeftUpLeg', -BEND_SIGN * (1.35 + a)); bend('LeftLeg', BEND_SIGN * (1.45 + a * 0.6)); bend('RightUpLeg', -BEND_SIGN * (1.35 - a)); bend('RightLeg', BEND_SIGN * (1.45 - a * 0.6));
       bend('LeftArm', -BEND_SIGN * 0.9); bend('RightArm', -BEND_SIGN * 0.9); bend('LeftArm', -0.9, AX.z); bend('RightArm', 0.9, AX.z); body.position.y = s.motor ? -0.16 : -0.06;
     }
-    if (s.aim) { bend('RightArm', -BEND_SIGN * 1.35); bend('RightArm', 1.0, AX.z); bend('RightForeArm', 0, AX.x); bend('LeftArm', -BEND_SIGN * 1.1); bend('LeftArm', -0.8, AX.z); bend('Spine1', s.aimPitch || 0, AX.x); }
-    if (rig.punchT > 0) { rig.punchT -= dt; const k = Math.sin((1 - rig.punchT / 0.35) * Math.PI); bend('RightArm', -BEND_SIGN * 1.4 * k); bend('RightArm', 0.9 * k, AX.z); bend('Spine1', -0.35 * k, AX.y); }
+    const ridden = mode === 'ride' || mode === 'sit' || mode === 'down' || mode === 'cower' || mode === 'roll';
+    if (!ridden && (s.aim || rig.punchT > 0) && bones.RightArm && bones.Spine2) {
+      const yaw = s.aimYaw ?? root.rotation.y, pitch = s.aimPitchW || 0; frame(yaw);
+      bones.Spine2.getWorldPosition(S); S.y += 0.12; // chest
+      const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      if (s.aim) { // body turns toward the aim, arms reach for the grip
+        const twist = wrapAngle(yaw - root.rotation.y); bend('Spine1', clamp(twist, -1, 1) * 0.5, AX.y); bend('Spine2', clamp(twist, -1, 1) * 0.3, AX.y); frame(yaw);
+        const two = s.wpn === 'rifle' || s.wpn === 'shotgun';
+        Tg.copy(S).addScaledVector(Rt, two ? 0.15 : 0.04).addScaledVector(dir, two ? 0.14 : 0.5); Tg.y -= two ? 0.08 : 0.02;
+        Pl.set(0, -1, 0).addScaledVector(Rt, 0.6).addScaledVector(F, -0.3); ik('Right', Tg, Pl); rig.gripR = Tg.clone();
+        const Tl = Tg.clone().addScaledVector(dir, two ? 0.36 : 0.0).addScaledVector(Rt, two ? -0.08 : -0.07); if (!two) Tl.y -= 0.03;
+        Pl.set(0, -1, 0).addScaledVector(Rt, -0.7).addScaledVector(F, -0.2); ik('Left', Tl, Pl);
+      }
+      if (rig.punchT > 0) { rig.punchT -= dt; const k = clamp(1 - rig.punchT / 0.35, 0, 1), e = k < 0.35 ? k / 0.35 : 1 - (k - 0.35) / 0.65, armed = !!s.wpn; frame(root.rotation.y);
+        // wind-up behind the right shoulder → strike across the front
+        const sw = armed ? smooth(0.2, 0.55, k) : e; rig.swing = armed ? sw : 0;
+        if (armed) { Tg.copy(S).addScaledVector(Rt, 0.35 - sw * 0.55).addScaledVector(F, -0.15 + sw * 0.6); Tg.y += 0.3 - sw * 0.55; bend('Spine1', (0.5 - sw) * 0.9, AX.y); }
+        else { Tg.copy(S).addScaledVector(Rt, 0.14 - e * 0.1).addScaledVector(F, 0.15 + e * 0.5); Tg.y -= 0.02; bend('Spine1', -0.3 * e, AX.y); }
+        Pl.set(0, -1, 0).addScaledVector(Rt, 0.8); ik('Right', Tg, Pl);
+      } else rig.swing = -1;
+    } else rig.swing = -1;
   };
   return rig;
 }
@@ -2289,7 +2378,7 @@ function updateFooted(ch, dt, input, ctx, P) {
   else if (ch.state === 'air') ch.anim = { mode: 'air', speed: sp, vy: ch.vel.y };
   else if (isCat && ch.charge > 0.05) ch.anim = { mode: 'charge', speed: 0 };
   else ch.anim = { mode: crouch && !isPeng ? 'crouch' : sp < 0.15 ? 'idle' : 'walk', speed: sp, lean: clamp((ch.turnRate || 0) * sp * 0.012, -0.22, 0.22), accel: has ? 1 : 0 };
-  ch.anim.aim = !!ch.armedGun; ch.anim.armed = !!ch.armed; ch.anim.aimPitch = ch.armedGun ? clamp(-(ctx.camPitch - 0.3), -0.8, 0.8) : 0;
+  ch.anim.aim = !!ch.armedGun && (ch.aimT > 0 || !(ch.type === 'male' || ch.type === 'female')); ch.anim.armed = !!ch.armed; ch.anim.aimPitch = ch.armedGun ? clamp(-(ctx.camPitch - 0.3), -0.8, 0.8) : 0;
   ch.syncRig();
 }
 
@@ -3211,7 +3300,12 @@ class HUD {
     this.g = game; this.t = 0; this.el = {}; for (const id of ['h-district', 'h-street', 'h-clock', 'h-geo', 'h-speed', 'h-mode', 'h-extra', 'hint', 'perf', 'chars']) this.el[id] = $(id);
     this.mm = $('minimap').getContext('2d'); this.big = $('bigmap-c'); this.bigOpen = false;
     this.el.chars.innerHTML = game.chars.map((c, i) => `<div class="slot" id="slot${i}"><div class="ico">${CHAR_ICONS[c.type]}</div><div class="nm">${c.name}</div><div class="k">${i + 1}</div></div>`).join('');
-    $('bigmap').addEventListener('click', (e) => this.onBigClick(e));
+    this.big.addEventListener('click', (e) => this.onBigClick(e));
+    $('bm-close').addEventListener('click', () => this.openBig(false));
+    $('minimap-wrap').addEventListener('click', (e) => { e.stopPropagation(); this.openBig(true); });
+    $('minimap-wrap').addEventListener('touchend', (e) => { e.preventDefault(); e.stopPropagation(); this.openBig(true); }, { passive: false });
+    $('minimap-wrap').addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    $('bm-list').addEventListener('click', (e) => { const it = e.target.closest('.bm-item'); if (it) this.travelTo(+it.dataset.i); });
   }
   setActive(i) { this.g.chars.forEach((c, k) => $('slot' + k).classList.toggle('on', k === i)); }
   update(dt) {
@@ -3278,21 +3372,63 @@ class HUD {
     const a = Math.PI + g.camRig.yaw, nx = 100 + (0 * Math.cos(a) - -88 * Math.sin(a)), ny = 100 + (0 * Math.sin(a) + -88 * Math.cos(a));
     c.fillStyle = '#fff'; c.font = 'bold 12px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', nx, ny);
   }
-  openBig(open) { this.bigOpen = open; $('bigmap').style.display = open ? 'block' : 'none'; if (open) { if (document.exitPointerLock) document.exitPointerLock(); this.drawBig(); } }
-  drawBig() {
-    const w = this.g.world, S = Math.min(innerWidth, innerHeight) * 0.9; if (this.big.width !== Math.round(S)) { this.big.width = this.big.height = Math.round(S); }
-    const c = this.big.getContext('2d'), sc = S / w.mapCanvas.width; c.drawImage(w.mapCanvas, 0, 0, S, S);
-    const P = (x, z) => [(x + WORLD_HALF) * w.mapScale * sc, (z + WORLD_HALF) * w.mapScale * sc];
-    c.font = '600 11px system-ui'; c.textAlign = 'left';
-    for (const l of w.data.landmarks) { const [x, y] = P(l.x, l.z); c.fillStyle = '#ff7a59'; c.beginPath(); c.arc(x, y, 4, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.fillText(l.name, x + 6, y + 4); }
-    for (const d of w.data.districts) { const [x, y] = P(d.x, d.z); c.fillStyle = 'rgba(255,255,255,.45)'; c.textAlign = 'center'; c.fillText(d.name.toUpperCase(), x, y); }
-    this.g.chars.forEach((ch) => { const t = this.g.camRig.targetInfo(ch); const [x, y] = P(t.x, t.z); c.fillStyle = ch === this.g.active ? '#ffcf4a' : '#4cc9f0'; c.beginPath(); c.arc(x, y, 6, 0, TAU); c.fill();
-      c.fillStyle = '#000'; c.font = '10px system-ui'; c.textAlign = 'center'; c.fillText(ch.name[0], x, y + 3.5); c.font = '600 11px system-ui'; });
+  // ---- fast travel: named destinations, numbered pins, safe arrival spots ----
+  destinations() {
+    if (this._dest) return this._dest;
+    const g = this.g, w = g.world, L = {}; for (const l of w.data.landmarks || []) L[l.id] = l;
+    const AL = { skanderbeg: ['Sheshi Skënderbeu', 'Qendra'], stadium: ['Stadiumi Fadil Vokrri', 'Futboll · Pallati i Rinisë afër'], palace: ['Pallati i Rinisë dhe Sporteve', 'Qendra'], newborn: ['Monumenti NEWBORN', 'Qendra'],
+      grandhotel: ['Grand Hotel Prishtina', 'Bulevardi Nëna Terezë'], library: ['Biblioteka Kombëtare', 'Kampusi Universitar'], cathedral: ['Katedralja Nënë Tereza', 'Kampusi Universitar'], government: ['Ndërtesa e Qeverisë', 'Qendra'],
+      clinton: ['Statuja Bill Clinton', 'Bulevardi Bill Klinton'], mosque: ['Çarshia · Xhamia e Çarshisë', 'Qyteti i vjetër'], clock: ['Sahatkulla', 'Çarshia'], germia: ['Parku i Gërmisë', 'Natyrë · kodra'] };
+    const out = [];
+    const add = (name, sub, x, z, exact) => out.push({ name, sub, x, z, exact });
+    for (const id of ['skanderbeg', 'stadium', 'mosque', 'newborn', 'palace', 'grandhotel', 'library', 'cathedral', 'clock', 'clinton', 'government', 'germia']) if (L[id]) add(AL[id][0], AL[id][1], L[id].x, L[id].z);
+    if (g.aab) add('Kolegji AAB', 'Kampusi · hyr brenda!', g.aab.entrance.x, g.aab.entrance.z, true);
+    if (g.circuit && g.circuit.portal) add('Pista Grand Prix 🏁', 'Gara me 5 lojtarë', g.circuit.portal.x + 4, g.circuit.portal.z + 4, true);
+    for (const it of g.interiors || []) { const n = { cafe: ['Kafe Sheshi ☕', 'Brendësi'], armory: ['Armëtaria 🔫', 'Armë falas'], gallery: ['Galeria 🖼️', 'Ekspozitë'] }[it.def.kind]; if (n) { const c = Math.cos(it.group.rotation.y), s = Math.sin(it.group.rotation.y); add(n[0], n[1], it.x + s * 9, it.z + c * 9, true); } }
+    const sp = (w.data.specials || []); const pet = sp.find((s) => s.kind === 'petrol'), ch = sp.find((s) => s.kind === 'church');
+    if (pet) add('Pompë benzine ⛽', 'Rruga kryesore', pet.x, pet.z); if (ch) add('Kisha', 'Lagje', ch.x, ch.z);
+    // arrival spot: nearest open ground (not inside / on top of a building)
+    for (const d of out) { if (d.exact) continue; let found = false;
+      for (let r = 6; r < 160 && !found; r += 5) for (let k = 0; k < 16 && !found; k++) { const a = k / 16 * TAU, x = d.x + Math.cos(a) * r, z = d.z + Math.sin(a) * r;
+        if (Math.abs(w.groundAt(x, z, 1e4, 0) - terrainH(x, z)) < 0.4 && !w.solidAt(x, z)) { d.x = x; d.z = z; found = true; } } }
+    this._dest = out; return out;
   }
+  openBig(open) {
+    this.bigOpen = open; $('bigmap').style.display = open ? 'flex' : 'none';
+    if (open) { if (document.exitPointerLock) document.exitPointerLock(); const D = this.destinations();
+      $('bm-list').innerHTML = D.map((d, i) => `<div class="bm-item" data-i="${i}"><span class="n">${i + 1}</span><span>${d.name}<small>${d.sub}</small></span></div>`).join('');
+      requestAnimationFrame(() => this.drawBig()); }
+  }
+  bigView() { // square region covering every destination (plus the player) with a margin
+    const D = this.destinations(), T = this.g.camRig.targetInfo(this.g.active); let x0 = T.x, x1 = T.x, z0 = T.z, z1 = T.z;
+    for (const d of D) { x0 = Math.min(x0, d.x); x1 = Math.max(x1, d.x); z0 = Math.min(z0, d.z); z1 = Math.max(z1, d.z); }
+    const size = Math.max(x1 - x0, z1 - z0) + 500, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; return { x0: cx - size / 2, z0: cz - size / 2, size };
+  }
+  drawBig() {
+    const w = this.g.world, box = $('bm-mapbox'), S = Math.max(200, Math.floor(Math.min(box.clientWidth, box.clientHeight)));
+    const dpr = Math.min(2, devicePixelRatio || 1); if (this.big.width !== S * dpr) { this.big.width = this.big.height = S * dpr; this.big.style.width = this.big.style.height = S + 'px'; }
+    const c = this.big.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); const V = this.view = this.bigView(), k = w.mapScale;
+    c.fillStyle = '#10161a'; c.fillRect(0, 0, S, S);
+    c.drawImage(w.mapCanvas, (V.x0 + WORLD_HALF) * k, (V.z0 + WORLD_HALF) * k, V.size * k, V.size * k, 0, 0, S, S);
+    const P = (x, z) => [(x - V.x0) / V.size * S, (z - V.z0) / V.size * S];
+    c.textAlign = 'center'; c.font = '600 10px system-ui';
+    for (const d of w.data.districts) { const [x, y] = P(d.x, d.z); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillText(d.name.toUpperCase(), x, y); }
+    const boxes = [], D = this.destinations();
+    D.forEach((d, i) => { const [x, y] = P(d.x, d.z); c.fillStyle = '#ffcf4a'; c.strokeStyle = '#111'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 10, 0, TAU); c.fill(); c.stroke();
+      c.fillStyle = '#111'; c.font = 'bold 11px system-ui'; c.textAlign = 'center'; c.fillText(String(i + 1), x, y + 4); d.px = x; d.py = y; });
+    c.font = '600 12px system-ui'; c.textAlign = 'left';
+    D.forEach((d) => { const tw = c.measureText(d.name).width, bx = d.px + 13, by = d.py - 8, r = [bx, by, tw + 8, 17];
+      if (boxes.some((b) => r[0] < b[0] + b[2] && r[0] + r[2] > b[0] && r[1] < b[1] + b[3] && r[1] + r[3] > b[1]) || bx + tw > S) return; boxes.push(r);
+      c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(r[0], r[1], r[2], r[3]); c.fillStyle = '#fff'; c.fillText(d.name, bx + 4, d.py + 5); });
+    this.g.chars.forEach((ch) => { const t = this.g.camRig.targetInfo(ch); const [x, y] = P(t.x, t.z); c.fillStyle = ch === this.g.active ? '#4cff8a' : '#4cc9f0'; c.beginPath(); c.arc(x, y, ch === this.g.active ? 7 : 5, 0, TAU); c.fill();
+      if (ch === this.g.active) { c.fillStyle = '#fff'; c.font = 'bold 12px system-ui'; c.textAlign = 'center'; c.fillText('TI', x, y - 11); } });
+  }
+  travelTo(i) { const d = this.destinations()[i]; if (!d) return; this.g.teleport(d.x, d.z); this.openBig(false); this.g.combat && this.g.combat.toast('📍 ' + d.name); }
   onBigClick(e) {
-    const r = this.big.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
-    const w = this.g.world, u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
-    this.g.teleport(u * WORLD_HALF * 2 - WORLD_HALF, v * WORLD_HALF * 2 - WORLD_HALF); this.openBig(false); void w;
+    const r = this.big.getBoundingClientRect(), V = this.view; if (!V) return; const mx = e.clientX - r.left, my = e.clientY - r.top, S = r.width;
+    const D = this.destinations(); let best = -1, bd = 18; D.forEach((d, i) => { const dd = Math.hypot(d.px - mx, d.py - my); if (dd < bd) { bd = dd; best = i; } });
+    if (best >= 0) { this.travelTo(best); return; }
+    this.g.teleport(V.x0 + mx / S * V.size, V.z0 + my / S * V.size); this.openBig(false);
   }
 }
 
@@ -3356,6 +3492,7 @@ class TouchControls {
       for (const t of e.changedTouches) {
         const el = document.elementFromPoint(t.clientX, t.clientY), btn = el && el.closest('.tb');
         if (btn) { e.preventDefault(); this.press(btn, true); btn.dataset.tid = t.identifier; continue; }
+        { const mr = $('minimap-wrap').getBoundingClientRect(); if (t.clientX >= mr.left && t.clientX <= mr.right && t.clientY >= mr.top && t.clientY <= mr.bottom) { e.preventDefault(); game.hud.openBig(true); continue; } }
         if (el && el.closest('#joy') && this.joyId === null) { e.preventDefault(); this.joyId = t.identifier; setJoy(t); continue; }
         this.lookIds.set(t.identifier, [t.clientX, t.clientY]); e.preventDefault();
       }
@@ -3505,7 +3642,8 @@ class Combat {
     if (ch.state === 'vehicle' && ch.type !== 'male' && ch.type !== 'female') return;
     const slot = this.current(ch), def = slot ? WEAPONS[slot.id] : null;
     const want = def && def.auto ? input.held('attack') : input.pressed('attack');
-    if (def && (want || input.held('attack'))) ch.aimT = Math.max(ch.aimT, 0.9); // Stitch stands up only while shooting
+    if (def && (want || input.held('attack'))) ch.aimT = Math.max(ch.aimT, def.kind === 'gun' && ch.type !== 'cat' ? 1.8 : 0.9);
+    if (def && def.kind === 'gun' && input.held('aim')) ch.aimT = Math.max(ch.aimT, 0.3); // Stitch stands up only while shooting
     if (!want || ch.fireT > 0) return;
     if (!def) { if (ch.state !== 'vehicle' && (ch.type === 'male' || ch.type === 'female')) { ch.rig.punchT = 0.35; this.melee(ch, 18, 1.5); ch.fireT = 0.4; } return; }
     ch.fireT = def.rate;
@@ -3589,8 +3727,12 @@ class Combat {
       const off = ch.type === 'dogbike' && ch.dogMode && ch.dogMode !== 'bike' ? [0.1, ch.dogMode === 'skate' ? 0.85 : 0.72, 0.32] : ({ cat: [0.08, 0.62, 0.22], pelican: [0, 0.75, 0.55], dogbike: [0.12, 1.15, 0.35], penguin: [0.2, 0.55, 0.2] }[ch.type] || [0.2, 1.2, 0.3]);
       const s = Math.sin(ch.yaw), c = Math.cos(ch.yaw); m.position.set(ch.pos.x + off[0] * c + off[2] * s, ch.pos.y + off[1], ch.pos.z - off[0] * s + off[2] * c);
     }
-    const pitch = ch === this.g.active && WEAPONS[slot.id].kind === 'gun' ? -(this.g.camRig.pitch - 0.25) : 0;
-    m.rotation.set(pitch, aimYaw, 0, 'YXZ'); m.scale.setScalar(ch.type === 'cat' || ch.type === 'penguin' ? 0.7 : 1);
+    const kind = WEAPONS[slot.id] ? WEAPONS[slot.id].kind : 'item';
+    let pitch = ch === this.g.active && kind === 'gun' ? -(this.g.camRig.pitch - 0.25) : 0, yw = aimYaw;
+    if (kind === 'melee' && r.skinned) { const sw = r.swing ?? -1; // hang by the side, swing from over the shoulder
+      if (sw < 0) pitch = slot.id === 'knife' ? 1.0 : 1.35; else { pitch = -1.9 + sw * 3.0; yw = ch.yaw + 0.6 - sw * 1.3; } }
+    else if (kind === 'gun' && !(ch.armedGun && ch.aimT > 0) && r.skinned) { pitch = 1.3; yw = ch.yaw; } // not aiming: muzzle down
+    m.rotation.set(pitch, yw, 0, 'YXZ'); m.scale.setScalar(ch.type === 'cat' || ch.type === 'penguin' ? 0.7 : 1);
   }
   // ---- tracers ----
   addTracer(a, b) { this.tracers.push({ a: a.clone(), b: b.clone(), t: 0.06 }); if (this.tracers.length > 24) this.tracers.shift(); }
@@ -3951,9 +4093,9 @@ class Net {
 // ============================================================================
 const HELP_PC = [
   ['Të përgjithshme', [['1–6 / Tab', 'Zgjidh personazhin: Yll, Teuta Selimi, Stitch, Blerjon, Maxi, Pingo'], ['Shigjetat / miu', 'Kthe kamerën (klik në lojë e kap miun) · rrota: zoom'],
-    ['M', 'Harta e qytetit (kliko për të shkuar atje)'], ['H', 'Kjo listë'], ['P', 'Pauzë'], ['T · [ ]', 'Shpejto kohën · ora −1 / +1'], ['R', 'Ndërro motin'], ['Esc', 'Mbyll dritaret']]],
+    ['M / klik në minimap', 'Udhëtim i shpejtë: harta me emrat e vendeve (Stadiumi Fadil Vokrri, Çarshia, Kolegji AAB…) — kliko për t\'u teleportuar'], ['H', 'Kjo listë'], ['P', 'Pauzë'], ['T · [ ]', 'Shpejto kohën · ora −1 / +1'], ['R', 'Ndërro motin'], ['Esc', 'Mbyll dritaret']]],
   ['Në këmbë', [['W A S D', 'Lëviz'], ['Shift', 'Vrapo'], ['Space', 'Kërce (Teuta: dyfish) · mbaje te muri për t\'u ngjitur'], ['C / Ctrl', 'Rrokullisje'], ['E', 'Hyr / dil nga makina, motorri, biçikleta']]],
-  ['Armët', [['F / klik i majtë', 'Gjuaj ose godit (pa armë = grusht)'], ['L', 'Dollapi i armëve (rrotullo me A/D ose rrotën, zgjidh me Enter)'], ['X', 'Arma tjetër me shpejtësi'], ['G', 'Lësho armën'], ['—', 'Merr armë, ❤ kuti ndihme dhe 🛡 jelekë duke kaluar sipër tyre']]],
+  ['Armët', [['F / klik i majtë', 'Gjuaj ose godit (pa armë = grusht)'], ['Klik i djathtë (mbaje)', 'Shenjo me armë'], ['L', 'Dollapi i armëve (rrotullo me A/D ose rrotën, zgjidh me Enter)'], ['X', 'Arma tjetër me shpejtësi'], ['G', 'Lësho armën'], ['—', 'Merr armë, ❤ kuti ndihme dhe 🛡 jelekë duke kaluar sipër tyre']]],
   ['Makina', [['W / S', 'Gaz / frena dhe mbrapa'], ['A / D', 'Majtas / djathtas'], ['Space', 'Frena e dorës (drift)'], ['Q', 'Bori'], ['E', 'Dil']]],
   ['Motorr / biçikletë', [['W', 'Gaz / pedalo (Shift = më shpejt)'], ['S', 'Frena'], ['A / D', 'Kthehu'], ['Space', 'Kërce mbi trotuar'], ['Q', 'Zile']]],
   ['Jetpack (Yll, Teuta)', [['J', 'Ndize / fike'], ['Space (mbaje)', 'Fluturo lart'], ['W A S D', 'Drejtimi në ajër']]],
@@ -3961,10 +4103,10 @@ const HELP_PC = [
   ['Blerjon 🐦', [['Space', 'Rrah krahët / ngrihu'], ['W', 'Përpara'], ['S', 'Ulu poshtë'], ['A / D', 'Kthehu'], ['Shift', 'Zhytje'], ['C', 'Ulu në tokë']]],
   ['Maxi 🐕', [['E', 'Biçikletë → skateboard → në këmbë (E pranë tyre për t\'i hipur sërish)'], ['W / S', 'Pedalo ose shtyj skateboard-in / frena'], ['Space', 'Kërce (ollie)']]],
   ['Pingo 🐧', [['Space', 'Kërce'], ['C (mbaje duke lëvizur)', 'Rrëshqit mbi bark']]],
-  ['Minilojëra', [['Rrezja e verdhë', 'Gara e Qytetit (hyr me çfarëdo)'], ['B (me Stitch)', 'Gjuetia e pëllumbave']]],
+  ['Minilojëra & vende', [['Rrezja e verdhë', 'Gara e Qytetit (hyr me çfarëdo)'], ['Unaza e kuqe 🏁', 'Pista: gara me 5 lojtarë (me këmbë ose me makinë)'], ['B (me Stitch)', 'Gjuetia e pëllumbave'], ['🏺', '160 artefakte nëpër qytet (disa brenda ndërtesave)'], ['Kolegji AAB', 'Hyr brenda: auditori, klasa, biblioteka, kafeteria']]],
 ];
 const HELP_PHONE = [
-  ['Lëvizja & kamera', [['Rrethi majtas', 'Lëviz (shtyje larg për vrap / gaz)'], ['Prek kudo tjetër', 'Kthe kamerën'], ['Ikonat lart', 'Zgjidh personazhin'], ['🗺️ ☁️ ⛶', 'Harta, moti, ekran i plotë']]],
+  ['Lëvizja & kamera', [['Rrethi majtas', 'Lëviz (shtyje larg për vrap / gaz)'], ['Prek kudo tjetër', 'Kthe kamerën'], ['Ikonat lart', 'Zgjidh personazhin'], ['Prek minimapin / 🗺️', 'Udhëtim i shpejtë — prek emrin e vendit'], ['☁️ ⛶', 'Moti, ekran i plotë']]],
   ['Butonat djathtas', [['JUMP / FLAP / HOP', 'Kërce, fluturo, ollie'], ['FIRE / PUNCH', 'Gjuaj ose godit'], ['WEAPON', 'Arma tjetër'], ['🔒 Dollapi', 'Rrota e armëve (rrëshqit gishtin, prek armën)'],
     ['E · ENTER / EXIT', 'Hyr ose dil nga mjetet'], ['ROLL / SNEAK / SLIDE / LAND', 'Sipas personazhit'], ['RUN / FAST / DIVE', 'Shpejtësi'], ['JET', 'Jetpack (Yll, Teuta)'], ['HORN / BELL', 'Bori, zile'], ['HUNT', 'Gjuetia e pëllumbave (Stitch)']]],
   ['Në makinë', [['Rrethi lart / poshtë', 'Gaz / frena'], ['Rrethi majtas / djathtas', 'Drejtimi'], ['DRIFT', 'Frena e dorës']]],
@@ -4141,36 +4283,52 @@ class HitFX {
 
 // ---------------- artifacts: 30 Dardanian / Illyrian finds hidden around the city ----------------
 const ARTIFACT_NAMES = ['Hyjnesha në Fron', 'Monedhë dardane', 'Amforë romake', 'Mozaik i Ulpianës', 'Shpatë ilire', 'Fibulë bronzi', 'Tegulë romake', 'Kupë ceramike', 'Maskë ari', 'Unazë argjendi',
-  'Llambë vaji', 'Kokë shtatoreje', 'Mbishkrim latin', 'Byzylyk ilir', 'Ikonë bizantine', 'Shtizë bronzi', 'Vazo pikture', 'Helmetë ilire', 'Medalion ari', 'Statujë e Dardanisë'];
+  'Llambë vaji', 'Kokë shtatoreje', 'Mbishkrim latin', 'Byzylyk ilir', 'Ikonë bizantine', 'Shtizë bronzi', 'Vazo pikture', 'Helmetë ilire', 'Medalion ari', 'Statujë e Dardanisë',
+  'Plis i bardhë', 'Çifteli e vjetër', 'Lahutë', 'Qilim i Rugovës', 'Xhubletë', 'Kamë e argjendtë', 'Filxhan osman', 'Ibrik bakri', 'Kandil xhamie', 'Dorëshkrim i vjetër',
+  'Monedhë e Gentit', 'Vulë Kastriotësh', 'Shqiponjë bronzi', 'Gur varri ilir', 'Kryq bizantin', 'Kambanë bronzi', 'Mozaik i Hyjneshës', 'Shufër ari', 'Kurorë mbretërore', 'Libri i Buzukut (kopje)',
+  'Radio e vjetër', 'Kamerë filmi', 'Biletë treni 1936', 'Pllakë Ulpiane', 'Enë neolitike', 'Rrokë guri', 'Fishek i vjetër', 'Gramafon', 'Orë xhepi', 'Telefon me disk'];
 class Artifacts {
   constructor(game) {
     this.g = game; this.list = []; this.found = new Set(); try { this.found = new Set(JSON.parse(localStorage.getItem('pow-artifacts') || '[]')); } catch (e) { /* ignore */ }
-    const w = game.world, R = mulberry32(1389), gold = new THREE.MeshStandardMaterial({ color: '#d4a017', metalness: 0.85, roughness: 0.25, emissive: '#5a3c00', emissiveIntensity: 0.4 });
+    const w = game.world, R = mulberry32(1389), gold = new THREE.MeshStandardMaterial({ color: '#d4a017', metalness: 0.85, roughness: 0.25, emissive: '#7a5200', emissiveIntensity: 0.7 });
     const stone = new THREE.MeshStandardMaterial({ color: '#b9b2a4', roughness: 0.9 }), clay = new THREE.MeshStandardMaterial({ color: '#b5653a', roughness: 0.8 });
     const shapes = [() => { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 14), clay); b.position.y = 0.21; g.add(b); const h = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), clay); h.position.y = 0.46; g.add(h); return g; }, // Goddess on the Throne silhouette
       () => { const g = new THREE.Group(); const v = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.12, 0.02], [0.18, 0.2], [0.1, 0.42], [0.06, 0.5], [0.09, 0.54]].map(([x, y]) => new THREE.Vector2(x, y)), 16), clay); g.add(v); return g; },
       () => { const g = new THREE.Group(); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 24), gold); c.rotation.x = Math.PI / 2; c.position.y = 0.25; g.add(c); return g; },
-      () => { const g = new THREE.Group(); const s = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.6, 0.02), gold); s.position.y = 0.35; g.add(s); const gd = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.04), gold); gd.position.y = 0.12; g.add(gd); return g; }];
+      () => { const g = new THREE.Group(); const s = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.6, 0.02), gold); s.position.y = 0.35; g.add(s); const gd = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.04), gold); gd.position.y = 0.12; g.add(gd); return g; },
+      () => { const g = new THREE.Group(); const p = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.14, 20), new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 1 })); p.position.y = 0.1; g.add(p); return g; }, // plis
+      () => { const g = new THREE.Group(), wd = new THREE.MeshStandardMaterial({ color: '#7b4a22', roughness: 0.5 }); const b = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), wd); b.scale.set(1, 1.4, 0.5); b.position.y = 0.15; g.add(b);
+        const n = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.5, 0.025), wd); n.position.y = 0.5; g.add(n); return g; }, // çifteli
+      () => { const g = new THREE.Group(); const h = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 10, 0, TAU, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#a06a2c', metalness: 0.8, roughness: 0.35 })); h.position.y = 0.05; g.add(h); return g; }, // helmet
+      () => { const g = new THREE.Group(); const t = new THREE.Mesh(new THREE.TorusKnotGeometry(0.1, 0.03, 48, 8), gold); t.position.y = 0.2; g.add(t); return g; }];
     const edges = w.edges.filter((e) => e.cls !== 'raceway');
-    for (let i = 0, t = 0; i < 30 && t < 3000 && edges.length; t++) {
-      const e = edges[(R() * edges.length) | 0], A = w.nodes[e.a]; const r = Math.hypot(A.x, A.z); if (r > 2600) continue;
-      const s = R() * e.len, side = R() < 0.5 ? 1 : -1, off = e.halfW + (e.sw || 0) + 1.5 + R() * 6, x = A.x + e.ux * s - e.uz * side * off, z = A.z + e.uz * s + e.ux * side * off;
-      if (w.pointInBuilding(x, z)) continue;
+    const spots = []; // a few hidden inside buildings you can enter
+    const inRoom = (o, lx, lz) => { const c = Math.cos(o.yaw), s = Math.sin(o.yaw); return [o.x + lx * c + lz * s, o.z - lx * s + lz * c]; };
+    for (const it of game.interiors || []) spots.push(inRoom({ x: it.x, z: it.z, yaw: it.group.rotation.y }, 5, -3));
+    if (game.aab) for (const [lx, lz] of [[-28, 14], [28, -16], [28, 15], [0, -15]]) spots.push(inRoom(game.aab, lx, lz));
+    let i = 0; const mk = (x, z, y0 = null) => {
       const grp = new THREE.Group(); const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.8, 16), stone); ped.position.y = 0.4; grp.add(ped);
       const art = shapes[i % shapes.length](); art.position.y = 0.8; grp.add(art);
-      const glow = new THREE.PointLight('#ffd36b', 4, 6, 2); glow.position.y = 1.3; grp.add(glow);
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 30, 6), new THREE.MeshBasicMaterial({ color: '#ffd36b', transparent: true, opacity: 0.25, toneMapped: false })); beam.position.y = 15; grp.add(beam);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 30, 6), new THREE.MeshBasicMaterial({ color: '#ffd36b', transparent: true, opacity: 0.25, toneMapped: false })); beam.position.y = 15; beam.visible = y0 === null; grp.add(beam);
       grp.traverse((o) => { if (o.isMesh) o.castShadow = true; }); game.scene.add(grp);
-      const id = 'a' + i; this.list.push({ id, name: ARTIFACT_NAMES[i % ARTIFACT_NAMES.length] + (i >= ARTIFACT_NAMES.length ? ' II' : ''), x, z, grp, art, found: this.found.has(id) }); i++;
+      const id = 'a' + i; this.list.push({ id, name: ARTIFACT_NAMES[i % ARTIFACT_NAMES.length] + (i >= ARTIFACT_NAMES.length ? ' II' : ''), x, z, y0, grp, art, found: this.found.has(id) }); i++; };
+    const T0 = 160 - spots.length;
+    for (let t = 0; i < T0 && t < 12000 && edges.length; t++) {
+      const e = edges[(R() * edges.length) | 0], A = w.nodes[e.a]; const r = Math.hypot(A.x, A.z); if (r > 4400) continue;
+      const s = R() * e.len, side = R() < 0.5 ? 1 : -1, off = e.halfW + (e.sw || 0) + 1.5 + R() * 6, x = A.x + e.ux * s - e.uz * side * off, z = A.z + e.uz * s + e.ux * side * off;
+      if (w.pointInBuilding(x, z) || Math.abs(w.groundAt(x, z, 1e4, 0) - terrainH(x, z)) > 0.4) continue;
+      if (this.list.some((o) => Math.abs(o.x - x) + Math.abs(o.z - z) < 60)) continue;
+      mk(x, z);
     }
+    for (const [x, z] of spots) mk(x, z, game.aab && Math.hypot(x - game.aab.x, z - game.aab.z) < 60 ? game.aab.base : terrainH(x, z));
     for (const a of this.list) a.grp.visible = !a.found;
   }
   update(dt) {
     const g = this.g, T = g.camRig.targetInfo(g.active), t = g.time;
     for (const a of this.list) {
       if (a.found) continue; const near = Math.abs(a.x - T.x) + Math.abs(a.z - T.z) < 350; a.grp.visible = near; if (!near) continue;
-      a.grp.position.set(a.x, terrainH(a.x, a.z), a.z); a.art.rotation.y = t * 1.2; a.art.position.y = 0.85 + Math.sin(t * 2 + a.x) * 0.06;
-      if (Math.hypot(a.x - T.x, a.z - T.z) < 1.6 && Math.abs(T.y - terrainH(a.x, a.z)) < 3) {
+      const gy = a.y0 ?? terrainH(a.x, a.z); a.grp.position.set(a.x, gy, a.z); a.art.rotation.y = t * 1.2; a.art.position.y = 0.85 + Math.sin(t * 2 + a.x) * 0.06;
+      if (Math.hypot(a.x - T.x, a.z - T.z) < 1.6 && Math.abs(T.y - gy) < 3) {
         a.found = true; a.grp.visible = false; this.found.add(a.id); try { localStorage.setItem('pow-artifacts', JSON.stringify([...this.found])); } catch (e) { /* ignore */ }
         g.combat.toast(`🏺 ${a.name} — ${this.found.size}/${this.list.length} artefakte`); g.audio.blip(1320, 0.2); setTimeout(() => g.audio.blip(1760, 0.25), 140);
       }
@@ -4313,6 +4471,7 @@ class Circuit {
     if (this.portalMesh) { const py = terrainH(this.portal.x, this.portal.z) + 2; this.portalMesh.position.set(this.portal.x, py, this.portal.z); this.portalMesh.rotation.y = t; this.portalSign.position.set(this.portal.x, py + 2.6, this.portal.z);
       if (!this.mode && Math.hypot(T.x - this.portal.x, T.z - this.portal.z) < 2.2 && !(this.cool > 0)) { this.cool = 6; this.start(ch.state === 'vehicle' || ch.state === 'bike' ? 'car' : 'foot'); } }
     this.cool = (this.cool || 0) - dt;
+    if (g.world.cranes) for (const [i, c] of g.world.cranes.entries()) c.rotation.y += dt * 0.04 * (i % 2 ? 1 : -1) * (0.6 + Math.sin(t * 0.05 + i) * 0.5);
     if (g.fountain) g.fountain.scale.y = 1 + Math.sin(t * 6) * 0.08;
     if (g.flags) for (const f of g.flags) { const pa = f.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { const x = pa.getX(i) + 1.2; pa.setZ(i, Math.sin(t * 5 + x * 2.2) * 0.12 * x); } pa.needsUpdate = true; }
     if (!this.mode) return;
@@ -4361,6 +4520,155 @@ class GuideArrow {
   point(from, to) { if (!to) { this.g.visible = false; return; } this.g.visible = true; this.g.position.set(from.x, from.y + 3.2, from.z); this.g.rotation.set(0, Math.atan2(to.x - from.x, to.z - from.z), 0); }
 }
 // ============================================================================
+// 17 KOLEGJI AAB — the AAB College campus at its real spot (42.6398 N, 21.1120 E,
+// Rr. "Elez Berisha", Zona Industriale Prishtinë–Fushë Kosovë). Walk-in ground
+// floor: lobby with reception, auditorium, classroom + library, cafeteria.
+// ============================================================================
+function buildAAB(world, game) {
+  if (world.photo) return null;
+  const P = GEO.project(42.6398, 21.1120);
+  // face the nearest car road, sitting just behind its sidewalk
+  let best = null, bd = Infinity;
+  for (const e of world.edges) { if (!e.car) continue; const A = world.nodes[e.a]; const t = clamp(((P.x - A.x) * e.ux + (P.z - A.z) * e.uz), 0, e.len);
+    const qx = A.x + e.ux * t, qz = A.z + e.uz * t, d = Math.hypot(P.x - qx, P.z - qz); if (d < bd) { bd = d; best = { qx, qz, e }; } }
+  const W = 64, D = 36, H = 5.2, TOP = 19;
+  let cx = P.x, cz = P.z, yaw = 0;
+  if (best && bd < 400) { const e = best.e; let nx = -e.uz, nz = e.ux; if ((P.x - best.qx) * nx + (P.z - best.qz) * nz < 0) { nx = -nx; nz = -nz; }
+    const off = e.halfW + (e.sw || 3) + 26 + D / 2; cx = best.qx + nx * off; cz = best.qz + nz * off; yaw = Math.atan2(-nx, -nz); }
+  const c = Math.cos(yaw), s = Math.sin(yaw), toW = (lx, lz) => [cx + lx * c + lz * s, cz - lx * s + lz * c];
+  let base = -Infinity; for (const [lx, lz] of [[-W / 2, -D / 2], [W / 2, -D / 2], [-W / 2, D / 2 + 24], [W / 2, D / 2 + 24], [0, 0]]) { const [x, z] = toW(lx, lz); base = Math.max(base, terrainH(x, z)); }
+  base += 0.05;
+  const g = new THREE.Group(); g.position.set(cx, base, cz); g.rotation.y = yaw; world.root.add(g);
+  const M = (col, o = {}) => new THREE.MeshStandardMaterial({ color: col, roughness: 0.75, ...o });
+  const white = M('#eef0f2', { roughness: 0.55 }), grey = M('#c9ccd1'), dark = M('#2a2d33', { roughness: 0.5 }), wood = M('#8a5a34', { roughness: 0.6 }), blue = M('#0b4f8a', { roughness: 0.4 }), red = M('#c8102e', { roughness: 0.45 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#8fb3cc', metalness: 0.7, roughness: 0.08, transparent: true, opacity: 0.38, side: THREE.DoubleSide });
+  const col = (lx, lz, w, d, y0, y1, kind = 'interior') => { const [wx, wz] = toW(lx, lz); world.addCollider(world.rectPts(wx, wz, c, -s, w, d), base + y0, base + y1, kind); };
+  const box = (lx, lz, w, d, y0, y1, m, kind = 'interior') => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, y1 - y0, d), m); b.position.set(lx, y0 + (y1 - y0) / 2, lz); b.castShadow = b.receiveShadow = true; g.add(b); if (kind) col(lx, lz, w, d, y0, y1, kind); return b; };
+  const sign = (txt, w, h, bg, fg, font = 'bold 72px system-ui', glow = 0.35) => { const t = canvasTex(1024, Math.round(1024 * h / w), (cx2, cw, ch) => { cx2.fillStyle = bg; cx2.fillRect(0, 0, cw, ch); cx2.fillStyle = fg; cx2.font = font; cx2.textAlign = 'center'; cx2.textBaseline = 'middle';
+    const lines = txt.split('\n'); lines.forEach((l, i) => cx2.fillText(l, cw / 2, ch * (i + 0.5) / lines.length)); });
+    const m = new THREE.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: glow }); world.lampMats.push(m); return new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); };
+  // ---- foundation, floors, plaza ----
+  box(0, 0, W + 1, D + 1, -4, 0, grey, 'prop');
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.6, D - 0.6), M('#9c958a', { roughness: 0.3, metalness: 0.05 })); fl.rotation.x = -Math.PI / 2; fl.position.y = 0.02; fl.receiveShadow = true; g.add(fl);
+  const plaza = box(0, D / 2 + 12, W + 8, 24, -4, -0.02, M('#b8b4ac', { roughness: 0.85 }), 'prop'); void plaza;
+  for (let i = 0; i < 3; i++) box(0, D / 2 + 24.3 + i * 0.6, W + 8, 0.6, -4, -0.02 - (i + 1) * 0.16, grey, 'prop'); // steps down to the street
+  // ---- exterior shell (ground floor) ----
+  const T = 0.4, door = 6;
+  box(0, -D / 2, W, T, 0, H, white); box(-W / 2, 0, T, D, 0, H, white); box(W / 2, 0, T, D, 0, H, white);
+  const seg = (W - door) / 2;
+  for (const sx of [-1, 1]) { const lx = sx * (door / 2 + seg / 2); const gp = new THREE.Mesh(new THREE.PlaneGeometry(seg, H - 0.6), glass); gp.position.set(lx, (H - 0.6) / 2 + 0.05, D / 2); g.add(gp); col(lx, D / 2, seg, 0.3, 0, H);
+    for (let k = 0; k <= 8; k++) box(lx - seg / 2 + k * seg / 8, D / 2, 0.14, 0.2, 0, H, dark, null); }
+  box(0, D / 2, door, T, 3.2, H, white); // lintel over the doors
+  // ---- upper floors (solid mass with a glass/white facade) ----
+  const fac = canvasTex(512, 512, (x, w, h) => { x.fillStyle = '#f2f3f5'; x.fillRect(0, 0, w, h); for (let r = 0; r < 4; r++) { x.fillStyle = '#1f4f7a'; x.fillRect(0, r * 128 + 22, w, 84); x.fillStyle = 'rgba(255,255,255,.25)'; for (let k = 0; k < 8; k++) x.fillRect(k * 64 + 30, r * 128 + 22, 4, 84); } });
+  fac.wrapS = fac.wrapT = THREE.RepeatWrapping; const facM = new THREE.MeshStandardMaterial({ map: fac, roughness: 0.35, metalness: 0.25 });
+  const facS = fac.clone(); facS.needsUpdate = true; facS.repeat.set(D / 16, 1); fac.repeat.set(W / 16, 1);
+  const up = new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, TOP - H, D + 0.6), [new THREE.MeshStandardMaterial({ map: facS, roughness: 0.35, metalness: 0.25 }), new THREE.MeshStandardMaterial({ map: facS, roughness: 0.35, metalness: 0.25 }), M('#6b6f75'), white, facM, facM]);
+  up.position.y = H + (TOP - H) / 2; up.castShadow = up.receiveShadow = true; g.add(up); col(0, 0, W + 0.6, D + 0.6, H, TOP);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.6, D - 0.6), M('#cfcfcc', { roughness: 0.95 })); ceil.rotation.x = Math.PI / 2; ceil.position.y = H - 0.02; g.add(ceil);
+  for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) { const l = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.5), new THREE.MeshBasicMaterial({ color: '#fffbe8' })); l.rotation.x = Math.PI / 2; l.position.set(i * 12, H - 0.05, j * 10); g.add(l); }
+  // canopy & signs
+  box(0, D / 2 + 3, 16, 6, 4.4, 4.75, white, null); for (const x of [-7.5, 7.5]) box(x, D / 2 + 5.6, 0.35, 0.35, 0, 4.4, dark, 'prop');
+  const s1 = sign('KOLEGJI AAB', 14, 1.6, '#0b2f57', '#ffffff', 'bold 110px system-ui', 0.5); s1.position.set(0, 5.6, D / 2 + 0.35); g.add(s1);
+  const s1b = sign('KOLEGJI AAB', 14, 1.6, '#0b2f57', '#ffffff', 'bold 110px system-ui', 0.5); s1b.position.set(0, 4.58, D / 2 + 6.02); g.add(s1b);
+  for (const [lz, ry] of [[D / 2 + 0.36, 0], [-D / 2 - 0.36, Math.PI]]) { const big = sign('AAB', 18, 5, 'rgba(0,0,0,0)', '#c8102e', 'bold 300px system-ui', 0.6); big.material.transparent = true; big.position.set(0, TOP - 3.5, lz); big.rotation.y = ry; g.add(big); }
+  { const sd = sign('AAB', 12, 3.4, 'rgba(0,0,0,0)', '#c8102e', 'bold 300px system-ui', 0.6); sd.material.transparent = true; sd.position.set(W / 2 + 0.36, TOP - 3.5, 0); sd.rotation.y = Math.PI / 2; g.add(sd); }
+  // flags, trees, benches on the plaza
+  const flagTex = [canvasTex(192, 128, (x, w, h) => { x.fillStyle = '#244aa5'; x.fillRect(0, 0, w, h); x.fillStyle = '#d0a650'; x.beginPath(); x.moveTo(70, 50); x.lineTo(120, 48); x.lineTo(128, 80); x.lineTo(80, 86); x.fill(); x.fillStyle = '#fff'; for (let i = 0; i < 6; i++) { x.beginPath(); x.arc(52 + i * 18, 32 - Math.sin(i / 5 * Math.PI) * 8, 4, 0, TAU); x.fill(); } }),
+    canvasTex(192, 128, (x, w, h) => { x.fillStyle = '#0b2f57'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = 'bold 64px system-ui'; x.textAlign = 'center'; x.fillText('AAB', w / 2, 86); }),
+    canvasTex(192, 128, (x, w, h) => { x.fillStyle = '#003399'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffcc00'; for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; x.beginPath(); x.arc(w / 2 + Math.cos(a) * 36, h / 2 + Math.sin(a) * 36, 5, 0, TAU); x.fill(); } })];
+  flagTex.forEach((t, i) => { const x = 16 + i * 4.5, z = D / 2 + 20.5; box(x, z, 0.14, 0.14, 0, 10, M('#d0d3d8', { metalness: 0.8 }), 'prop');
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.6, 8, 1), new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.8 })); f.position.set(x + 1.25, 9.1, z); g.add(f); (game.flags ||= []).push(f); });
+  const leaf = M('#4f7d36', { roughness: 0.9 });
+  for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) { const x = sx * (14 + k * 8), z = D / 2 + 14; box(x, z, 0.3, 0.3, 0, 2.6, wood, 'prop'); const cr = new THREE.Mesh(new THREE.IcosahedronGeometry(1.9, 1), leaf); cr.position.set(x, 3.9, z); cr.castShadow = true; g.add(cr);
+    box(x, z + 4, 3, 0.7, 0, 0.45, wood, 'prop'); }
+  // ---- interior partitions ----
+  const inner = M('#d8d4cc', { roughness: 0.9 });
+  const wallZ = (x, z0, z1, gaps) => { let z = z0; for (const [a, b] of [...gaps, [z1, z1]]) { if (a > z) box(x, (z + a) / 2, 0.25, a - z, 0, H, inner); z = b; } };
+  const wallX = (z, x0, x1, gaps) => { let x = x0; for (const [a, b] of [...gaps, [x1, x1]]) { if (a > x) box((x + a) / 2, z, a - x, 0.25, 0, H, inner); x = b; } };
+  wallZ(-10, -D / 2, D / 2, [[1, 5]]); wallZ(10, -D / 2, D / 2, [[-8, -4.5], [4, 7.5]]); wallX(0, 10, W / 2, [[19, 22.5]]);
+  // door labels
+  const lab = (t, x, z, ry) => { const m = sign(t, 3.2, 0.6, '#0b2f57', '#fff', 'bold 120px system-ui', 0.4); m.position.set(x, 4.2, z); m.rotation.y = ry; g.add(m); };
+  lab('AUDITORI', -9.85, 3, Math.PI / 2); lab('KLASA 101', 9.85, -6.2, -Math.PI / 2); lab('KAFETERIA', 9.85, 5.7, -Math.PI / 2);
+  // ---- lobby ----
+  box(0, -9, 8, 1.2, 0, 1.1, wood); box(0, -9, 8.4, 1.5, 1.1, 1.16, white, null); // reception desk
+  const motto = sign('KOLEGJI AAB\nCilësi. Lidership. Sukses!', 14, 3.6, '#0b2f57', '#ffffff', 'bold 82px system-ui', 0.45); motto.position.set(0, 2.9, -D / 2 + 0.25); g.add(motto);
+  for (const x of [-7, 7]) { box(x, 6, 4, 1.2, 0, 0.45, dark); box(x, 6, 4, 0.2, 0.45, 1.0, dark, null); }
+  for (const [x, z] of [[-8.5, -15.5], [8.5, -15.5], [-8.5, 15.5], [8.5, 15.5]]) { box(x, z, 0.8, 0.8, 0, 0.7, M('#ddd'), 'prop'); const p = new THREE.Mesh(new THREE.IcosahedronGeometry(0.75, 1), leaf); p.position.set(x, 1.5, z); g.add(p); }
+  { const scr = sign('📅 Orari i provimeve\nAfati i Janarit · Salla 101', 3.6, 2, '#111', '#4cc9f0', 'bold 64px system-ui', 0.7); scr.position.set(-9.85, 2.2, -10); scr.rotation.y = Math.PI / 2; g.add(scr); }
+  // stairs (decorative, walkable) up the back-right corner of the lobby
+  for (let i = 0; i < 10; i++) box(7.5, -10 - i * 0.6 - 0.6, 3, 0.6, 0, 0.25 + i * 0.25, grey);
+  // ---- auditorium (x -32..-10) ----
+  { const scr = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.2), new THREE.MeshBasicMaterial({ map: canvasTex(800, 336, (x, w, h) => { x.fillStyle = '#f4f6fb'; x.fillRect(0, 0, w, h); x.fillStyle = '#0b2f57'; x.font = 'bold 56px system-ui'; x.fillText('Hyrje në Shkencat Kompjuterike', 40, 90);
+      x.font = '36px system-ui'; x.fillStyle = '#333'; ['• Algoritmet dhe strukturat e të dhënave', '• Rrjetet kompjuterike', '• Inteligjenca artificiale'].forEach((l, i) => x.fillText(l, 60, 170 + i * 52)); x.fillStyle = '#c8102e'; x.fillRect(0, h - 18, w, 18); }) }));
+    scr.position.set(-W / 2 + 0.3, 2.8, 0); scr.rotation.y = Math.PI / 2; g.add(scr);
+    box(-W / 2 + 3.5, 0, 0.9, 0.9, 0, 1.15, wood); // lectern
+    const seatGeo = mergeGeometries([new THREE.BoxGeometry(0.5, 0.1, 0.48).translate(0, 0.02, 0), new THREE.BoxGeometry(0.08, 0.55, 0.5).translate(0.24, 0.3, 0), new THREE.BoxGeometry(0.06, 0.42, 0.06).translate(0, -0.22, 0)]); const seats = []; for (let r = 0; r < 8; r++) for (const side of [-1, 1]) for (let k = 0; k < 9; k++) seats.push([-24 + r * 1.65, side * (2.2 + k * 0.62)]);
+    const im = new THREE.InstancedMesh(seatGeo, M('#7a1020', { roughness: 0.8 }), seats.length), MM = new THREE.Matrix4();
+    seats.forEach(([x, z], i) => { const lift = (x + 24) * 0.06; im.setMatrixAt(i, MM.makeTranslation(x, 0.45 + lift, z)); }); im.castShadow = true; g.add(im);
+    for (let r = 0; r < 8; r++) { const x = -24 + r * 1.65, lift = (x + 24) * 0.06; box(x + 0.15, 0, 1.4, 34.4, 0, lift + 0.02, grey, null); for (const side of [-1, 1]) col(x, side * (2.2 + 4 * 0.62), 0.6, 9 * 0.62, 0, 0.85 + lift, 'prop'); }
+  }
+  // ---- classroom + library (x 10..32, z -18..0) ----
+  { const wb = new THREE.Mesh(new THREE.PlaneGeometry(7, 2.2), new THREE.MeshStandardMaterial({ map: canvasTex(512, 160, (x, w, h) => { x.fillStyle = '#fafafa'; x.fillRect(0, 0, w, h); x.strokeStyle = '#1f4f7a'; x.lineWidth = 4; x.font = '30px system-ui'; x.fillStyle = '#1f4f7a'; x.fillText('E = mc²   ∫ f(x) dx   while (true) {}', 20, 60); x.fillText('Provimi: e Hënë 09:00', 20, 120); }) }));
+    wb.position.set(19, 2.3, -D / 2 + 0.25); g.add(wb);
+    box(19, -14.5, 2.4, 1, 0, 0.8, wood); // teacher's desk
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) { const x = 13 + k * 3.4, z = -11 + r * 3.2; box(x, z, 1.4, 0.7, 0, 0.76, M('#d9c7a5')); box(x, z + 0.75, 0.5, 0.5, 0, 0.48, dark); }
+    const books = ['#8b1e1e', '#1e4d8b', '#2f6b2f', '#b58b2a', '#5a3d7a', '#333'];
+    for (let k = 0; k < 6; k++) { const z = -16.5 + k * 2.6; box(31.2, z, 0.9, 2.3, 0, 2.6, wood); for (let sh = 0; sh < 4; sh++) box(30.85, z, 0.1, 2.1, 0.25 + sh * 0.62, 0.7 + sh * 0.62, M(books[(k + sh) % 6]), null); }
+  }
+  // ---- cafeteria (x 10..32, z 0..18) ----
+  { box(31, 9, 1.2, 14, 0, 1.05, M('#3b2416')); box(31, 9, 1.4, 14.2, 1.05, 1.12, white, null);
+    const menu = sign('☕ Espresso 0.80€  ·  Makiato 1.00€\n🥐 Kroasan 0.70€  ·  Burek 1.20€', 9, 2, '#1d1d1d', '#ffd36b', 'bold 56px system-ui', 0.6); menu.position.set(W / 2 - 0.25, 3.4, 9); menu.rotation.y = -Math.PI / 2; g.add(menu);
+    for (let k = 0; k < 6; k++) { const x = 14 + (k % 3) * 5, z = 5 + Math.floor(k / 3) * 7; const t = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.05, 20), white); t.position.set(x, 0.75, z); g.add(t); box(x, z, 0.12, 0.12, 0, 0.75, dark, null); col(x, z, 1.4, 1.4, 0, 0.78, 'prop');
+      for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) box(x + Math.cos(a) * 1.15, z + Math.sin(a) * 1.15, 0.45, 0.45, 0, 0.46, red, null); }
+  }
+  // lights
+  for (const [x, z] of [[0, 0], [-21, 0], [21, -9], [21, 9]]) { const l = new THREE.PointLight('#fff2dc', 9, 24, 1.6); l.position.set(x, H - 0.6, z); g.add(l); }
+  // students hanging around inside
+  const tints = ['#ffd7c2', '#c2d8ff', '#e6ffd0', '#ffe9a8', '#e0d0ff', '#ffc8d8'];
+  [[-3, 4, Math.PI], [3.5, 3, -2.5], [0, -7.2, 0], [15, 6, 0.8], [20, 12, -2], [-20, 6, -Math.PI / 2], [-18, -5, -Math.PI / 2], [16, -8, Math.PI]].forEach(([x, z, ry], i) => {
+    const r = makeSkinnedHuman(i % 2 ? 'female' : 'male', new THREE.Color(tints[i % tints.length])); if (!r) return; r.root.position.set(x, 0.03 + (x < -10 ? (x + 24) * 0.06 : 0), z); r.root.rotation.y = ry; g.add(r.root); game.staticRigs.push(r); });
+  g.traverse((o) => { if (o.isMesh && o.material !== glass) { o.castShadow = o.castShadow || false; o.receiveShadow = true; } });
+  const entrance = toW(0, D / 2 + 9), inside = toW(0, 8);
+  const info = { name: 'Kolegji AAB', x: cx, z: cz, yaw, entrance: { x: entrance[0], z: entrance[1] }, inside: { x: inside[0], z: inside[1] }, base };
+  (world.data.landmarks ||= []).push({ id: 'aab', name: 'Kolegji AAB', x: cx, z: cz, kind: 'aab', skipModel: true });
+  return info;
+}
+
+// ---------------- sky extras: night fireworks over the square, hot-air balloons by day ----------------
+class SkyExtras {
+  constructor(game) {
+    this.g = game; const sc = game.scene; this.R = mulberry32(77); this.t = 0;
+    this.bursts = []; for (let i = 0; i < 6; i++) { const n = 160, geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+      const m = new THREE.PointsMaterial({ size: 4.5, color: '#ffffff', transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, sizeAttenuation: true });
+      const p = new THREE.Points(geo, m); p.frustumCulled = false; p.visible = false; sc.add(p); this.bursts.push({ p, v: new Float32Array(n * 3), life: 0, n }); }
+    this.balloons = []; const cols = [['#c1121f', '#111111'], ['#f4a261', '#2a9d8f'], ['#244aa5', '#ffd166'], ['#e63946', '#f1faee']];
+    for (let i = 0; i < 4; i++) { const g = new THREE.Group(); const pts = []; for (let k = 0; k <= 16; k++) { const a = k / 16 * Math.PI; pts.push(new THREE.Vector2(Math.sin(a) * 9 * (k < 13 ? 1 : 1 - (k - 13) / 6), -Math.cos(a) * 11)); }
+      const geo = new THREE.LatheGeometry(pts, 24), c = new Float32Array(geo.attributes.position.count * 3), A = new THREE.Color(cols[i][0]), B = new THREE.Color(cols[i][1]);
+      for (let v = 0; v < geo.attributes.position.count; v++) { const x = geo.attributes.position.getX(v), z = geo.attributes.position.getZ(v), seg = Math.floor(((Math.atan2(z, x) + Math.PI) / TAU) * 12) % 2; (seg ? A : B).toArray(c, v * 3); }
+      geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); const env = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide })); env.castShadow = true; g.add(env);
+      const bk = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.4, 2.2), new THREE.MeshStandardMaterial({ color: '#7a4a25' })); bk.position.y = -14.5; g.add(bk);
+      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 3.6), new THREE.MeshStandardMaterial({ color: '#333' })); r.position.set(x, -12.2, z); g.add(r); }
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.5, 2.2, 10), new THREE.MeshBasicMaterial({ color: '#ffb24a', toneMapped: false })); flame.position.y = -12.6; g.add(flame);
+      sc.add(g); this.balloons.push({ g, flame, a: i / 4 * TAU, r: 500 + i * 260, h: 170 + i * 35, w: 0.004 + i * 0.0015 }); }
+  }
+  boom(x, y, z) {
+    const b = this.bursts.find((o) => o.life <= 0); if (!b) return; const R = this.R, pa = b.p.geometry.attributes.position.array, sp = 14 + R() * 10;
+    for (let i = 0; i < b.n; i++) { const u = R() * 2 - 1, th = R() * TAU, s = Math.sqrt(1 - u * u); b.v[i * 3] = s * Math.cos(th) * sp; b.v[i * 3 + 1] = u * sp; b.v[i * 3 + 2] = s * Math.sin(th) * sp; pa[i * 3] = x; pa[i * 3 + 1] = y; pa[i * 3 + 2] = z; }
+    b.p.material.color.setHSL(R(), 0.9, 0.6); b.life = 2.4; b.p.visible = true; b.p.geometry.attributes.position.needsUpdate = true;
+    const d = this.g.camera.position.distanceTo(new THREE.Vector3(x, y, z)); if (d < 900 && this.g.audio.thud) setTimeout(() => this.g.audio.thud(), d / 343 * 1000);
+  }
+  update(dt) {
+    const g = this.g, env = g.env, night = env.hour < 5.5 || env.hour > 20.2; this.t += dt;
+    if (night && !g.world.photo) { this.next = (this.next ?? 0) - dt; if (this.next <= 0) { this.next = 0.6 + this.R() * 1.6; const gy = terrainH(0, 0); this.boom((this.R() - 0.5) * 120, gy + 90 + this.R() * 50, (this.R() - 0.5) * 120); } }
+    for (const b of this.bursts) { if (b.life <= 0) continue; b.life -= dt; const pa = b.p.geometry.attributes.position.array;
+      for (let i = 0; i < b.n; i++) { b.v[i * 3 + 1] -= 6 * dt; b.v[i * 3] *= 0.985; b.v[i * 3 + 1] *= 0.985; b.v[i * 3 + 2] *= 0.985; pa[i * 3] += b.v[i * 3] * dt; pa[i * 3 + 1] += b.v[i * 3 + 1] * dt; pa[i * 3 + 2] += b.v[i * 3 + 2] * dt; }
+      b.p.geometry.attributes.position.needsUpdate = true; b.p.material.opacity = clamp(b.life / 1.2, 0, 1); if (b.life <= 0) b.p.visible = false; }
+    for (const bl of this.balloons) { bl.a += bl.w * dt; const x = Math.cos(bl.a) * bl.r - 200, z = Math.sin(bl.a) * bl.r + 300; bl.g.position.set(x, terrainH(x, z) * 0.3 + bl.h + Math.sin(this.t * 0.2 + bl.r) * 6, z);
+      bl.g.visible = !night; bl.flame.visible = Math.sin(this.t * 0.7 + bl.r) > 0.6; }
+  }
+}
+// ============================================================================
 // 10 MAIN — game state, character switching, vehicle entry/exit, loop, boot.
 // ============================================================================
 class Game {
@@ -4381,7 +4689,7 @@ class Game {
     await Models.load((t) => setStatus(t));
     this.world = new World(this.scene); this.world.game = this; this.staticRigs = []; this.pendingPickups = [];
     this.spawnAt = (s, o) => [-0.67 * s + 0.74 * o, 0.74 * s + 0.67 * o];
-    await this.world.build(this.data, this.quality, (t) => setStatus(t), !!gkey, () => { this.interiors = buildInteriors(this.world, this); });
+    await this.world.build(this.data, this.quality, (t) => setStatus(t), !!gkey, () => { this.interiors = buildInteriors(this.world, this); try { this.aab = buildAAB(this.world, this); } catch (e) { console.warn('AAB', e); } });
     if (gkey) {
       const pt = new PhotorealTiles(this, gkey);
       try { this.photo = pt; await pt.init((t) => setStatus(t)); this.world.setPhotoreal(pt);
@@ -4391,7 +4699,7 @@ class Game {
         if (pt.holder) this.scene.remove(pt.holder); try { pt.tiles && pt.tiles.dispose(); } catch (e) { /* ignore */ }
         setStatus('Google Earth 3D unavailable: ' + err.message + ' — building the offline city instead…');
         this.photoError = err.message; this.world.dispose(); this.world = new World(this.scene); this.world.game = this;
-        this.staticRigs = []; this.pendingPickups = []; await this.world.build(this.data, this.quality, () => {}, false, () => { this.interiors = buildInteriors(this.world, this); });
+        this.staticRigs = []; this.pendingPickups = []; await this.world.build(this.data, this.quality, () => {}, false, () => { this.interiors = buildInteriors(this.world, this); try { this.aab = buildAAB(this.world, this); } catch (e) { console.warn('AAB', e); } });
       }
     }
     setStatus('Spawning city life…'); await new Promise((r) => setTimeout(r, 0));
@@ -4418,7 +4726,7 @@ class Game {
     this.combat = new Combat(this); for (const [id, x, z] of this.pendingPickups) this.combat.addPickup(id, x, z);
     this.motos = new MotoFleet(this); this.minigames = new Minigames(this);
     this.grass = this.photo ? null : new Grass(this); this.clouds = new Clouds(this.scene);
-    this.hitfx = new HitFX(this.scene); this.artifacts = new Artifacts(this); this.circuit = new Circuit(this); this.guide = new GuideArrow(this.scene);
+    this.hitfx = new HitFX(this.scene); this.artifacts = new Artifacts(this); this.circuit = new Circuit(this); this.guide = new GuideArrow(this.scene); this.sky2 = new SkyExtras(this);
     const rex = this.chars[4]; rex.bike = new Bike(rex.rig.bike, rex.pos.x, rex.pos.z, yaw0); rex.bike.rider = rex; rex.bike.pos.y = rex.pos.y; DogModes.init(this, rex);
     this.racks.slots[0].x = at(8, -5)[0]; this.racks.slots[0].z = at(8, -5)[1]; this.racks.slots[0].yaw = yaw0 + 0.3; this.racks.refresh();
     this.activeIdx = 0; this.active = this.chars[0];
@@ -4486,7 +4794,7 @@ class Game {
       this.pendingTP = { x, z, t: 0 }; const ch = this.active; this.camRig.transitionTo(this.camera.position);
       const T = this.camRig.targetInfo(ch); this.tpY = T.y; this.moveActiveTo(x, z, T.y + 80); return;
     }
-    if (this.world.pointInBuilding(x, z)) { const r = this.world.roadAt(x, z, {}); if (r.edge) { const A = this.world.nodes[r.edge.a], B = this.world.nodes[r.edge.b], t = clamp(r.t, 0, 1); x = A.x + (B.x - A.x) * t; z = A.z + (B.z - A.z) * t; } }
+    if (this.world.solidAt(x, z)) { const r = this.world.roadAt(x, z, {}); if (r.edge) { const A = this.world.nodes[r.edge.a], B = this.world.nodes[r.edge.b], t = clamp(r.t, 0, 1); x = A.x + (B.x - A.x) * t; z = A.z + (B.z - A.z) * t; } }
     const ch = this.active, w = this.world, gy = w.groundAt(x, z, 1e4, 0);
     this.camRig.transitionTo(this.camera.position);
     if (ch.state === 'vehicle') { const c = ch.vehicle; c.x = x; c.z = z; c.y = terrainH(x, z) + 0.06; c.vx = c.vz = 0; if (w.pointInBuilding(x, z)) { const r = w.roadAt(x, z, {}); if (r.edge) { const A = w.nodes[r.edge.a]; c.x = A.x; c.z = A.z; c.y = terrainH(A.x, A.z); } } }
@@ -4564,8 +4872,10 @@ class Game {
       for (let s = 0; s < steps; s++) {
         const uiOpen = this.locker.open || this.help.open;
         for (const ch of this.chars) if (!(this.pendingTP && ch === this.active)) this.updateChar(ch, sdt, ch === this.active && !uiOpen ? Input : null);
-        if (s === 0) { if (this.locker.open || this.help.open) { Input.edge.clear(); Input.touch.edge.clear(); } this.combat.update(dt); this.minigames.update(dt); this.circuit.update(dt); this.artifacts.update(dt); this.hitfx.update(dt); Input.edge.clear(); Input.gpEdge.clear(); Input.touch.edge.clear(); }
+        if (s === 0) { if (this.locker.open || this.help.open) { Input.edge.clear(); Input.touch.edge.clear(); } this.combat.update(dt); this.minigames.update(dt); this.circuit.update(dt); this.sky2.update(dt); this.artifacts.update(dt); this.hitfx.update(dt); Input.edge.clear(); Input.gpEdge.clear(); Input.touch.edge.clear(); }
       }
+      for (const ch of this.chars) if (ch.anim) { const sl = this.combat.current(ch), gun = ch.armedGun; ch.anim.wpn = ch.armed && sl ? sl.id : null;
+        ch.anim.aimYaw = gun && ch === this.active ? this.camRig.yaw : ch.yaw; ch.anim.aimPitchW = gun && ch === this.active ? -(this.camRig.pitch - 0.25) : 0; }
       for (const ch of this.chars) if (ch.state !== 'vehicle' && ch.state !== 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
       for (const ch of this.chars) if (ch.state === 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
       for (const r of this.staticRigs) r.animate({ mode: 'idle', speed: 0 }, dt);

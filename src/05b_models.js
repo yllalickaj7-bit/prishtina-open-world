@@ -4,7 +4,7 @@
 // cross-fades). Mixamo walk/run/idle clips are retargeted between skeletons.
 // Falls back to the primitive rigs if a model fails to load.
 // ============================================================================
-const MODEL_FILES = { male: 'assets/models/Soldier.glb', female: 'assets/models/Michelle.glb', bird: 'assets/models/Stork.glb', car: 'assets/models/ferrari.glb' };
+const MODEL_FILES = { male: 'assets/models/Soldier.glb', yll: 'assets/models/readyplayer.me.glb', female: 'assets/models/Michelle.glb', bird: 'assets/models/Stork.glb', car: 'assets/models/ferrari.glb' };
 const Models = {
   gltf: {}, clips: {},
   async load(report) {
@@ -23,6 +23,11 @@ const Models = {
       try { fem.retargeted = {}; for (const name of ['Idle', 'Walk', 'Run']) if (this.clips[name]) fem.retargeted[name] = retargetMixamo(sold, fem, this.clips[name]); }
       catch (e) { console.warn('retarget failed', e); fem.retargeted = null; }
     }
+    const yll = this.gltf.yll; // Ready Player Me avatar: Mixamo bone names without the prefix
+    if (sold && yll) {
+      try { yll.retargeted = {}; for (const name of ['Idle', 'Walk', 'Run']) if (this.clips[name]) yll.retargeted[name] = retargetMixamo(sold, yll, this.clips[name], 30, (n) => 'mixamorig' + n); }
+      catch (e) { console.warn('retarget yll failed', e); yll.retargeted = null; }
+    }
     return this;
   },
   findSkinned(root) { let s = null; root.traverse((o) => { if (!s && o.isSkinnedMesh) s = o; }); return s; },
@@ -32,7 +37,7 @@ const Models = {
 let REST_MODE = 'clip';
 // Soldier faces -Z, Michelle faces +Z: conjugate world-space deltas by a 180° turn about Y
 const FLIP = new THREE.Quaternion(0, 1, 0, 0), FLIP_INV = FLIP.clone().invert();
-function retargetMixamo(src, dst, clip, fps = 30) {
+function retargetMixamo(src, dst, clip, fps = 30, mapName = (n) => n) {
   const sRoot = src.scene, dRoot = dst.scene, tpose = (g) => g.animations.find((a) => a.name === 'TPose');
   const bonesOf = (root) => { const m = {}; root.traverse((o) => { if (o.isBone) m[o.name] = o; }); return m; };
   const sB = bonesOf(sRoot), dB = bonesOf(dRoot), q = new THREE.Quaternion(), inv = new THREE.Quaternion();
@@ -50,8 +55,8 @@ function retargetMixamo(src, dst, clip, fps = 30) {
     const W = {};
     for (const b of order) {
       const pW = b.parent && W[b.parent.name] ? W[b.parent.name] : b.parent.getWorldQuaternion(new THREE.Quaternion());
-      const s = sB[b.name]; let w;
-      if (s && sRest[b.name]) { s.getWorldQuaternion(q); inv.copy(sRest[b.name]).invert(); const d = q.clone().multiply(inv); d.premultiply(FLIP).multiply(FLIP_INV); w = d.multiply(dRest[b.name]); }
+      const sn = mapName(b.name), s = sB[sn]; let w;
+      if (s && sRest[sn]) { s.getWorldQuaternion(q); inv.copy(sRest[sn]).invert(); const d = q.clone().multiply(inv); d.premultiply(FLIP).multiply(FLIP_INV); w = d.multiply(dRest[b.name]); }
       else w = pW.clone().multiply(dRestLocal[b.name]);
       W[b.name] = w; const local = pW.clone().invert().multiply(w); local.toArray(vals[b.name], f * 4);
     }
@@ -65,14 +70,24 @@ let BEND_SIGN = 1; // +1: positive angle about +X swings a limb backwards (calib
 
 // ---- skinned human rig with the same animate(state, dt) contract as the primitive rigs ----
 function makeSkinnedHuman(kind, tint = null) {
-  const g = Models.gltf[kind]; if (!g) return null;
-  const clips = kind === 'female' ? g.retargeted : { Idle: Models.clips.Idle, Walk: Models.clips.Walk, Run: Models.clips.Run };
+  const useYll = kind === 'male' && Models.gltf.yll && Models.gltf.yll.retargeted;
+  const g = useYll ? Models.gltf.yll : Models.gltf[kind]; if (!g) return null;
+  const clips = kind === 'female' || useYll ? g.retargeted : { Idle: Models.clips.Idle, Walk: Models.clips.Walk, Run: Models.clips.Run };
   if (!clips || !clips.Walk) return null;
   const model = SkeletonUtils.clone(g.scene);
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body); body.add(model);
-  model.rotation.y = kind === 'male' ? Math.PI : 0; // Soldier faces -Z, Michelle +Z; our rigs face +Z
+  model.rotation.y = kind === 'male' && !useYll ? Math.PI : 0; // Soldier faces -Z, Michelle +Z; our rigs face +Z
   model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
-    if (tint) { o.material = o.material.clone(); o.material.color.multiply(tint); } } });
+    if (tint && (!useYll || /Outfit/.test(o.name))) { o.material = o.material.clone(); o.material.color.multiply(useYll ? tint.clone().multiplyScalar(1.15) : tint); } } });
+  if (useYll) { // modern look: no cowboy hat, short dark hair, dark suit
+    let head = null; model.traverse((o) => { if (o.isBone && o.name === 'Head') head = o; });
+    model.traverse((o) => { if (!o.isMesh) return; if (o.name === 'Mesh' || /Headwear/.test(o.material.name)) o.visible = false;
+      if (!tint && /Outfit_Top/.test(o.name)) { o.material = o.material.clone(); o.material.color.set('#4b5672'); }
+      if (!tint && /Outfit_Bottom/.test(o.name)) { o.material = o.material.clone(); o.material.color.set('#3c414c'); } });
+    if (head) { model.updateMatrixWorld(true); const ws = head.getWorldScale(new THREE.Vector3()).x || 1;
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.106, 20, 12, 0, TAU, 0, Math.PI * 0.6), new THREE.MeshStandardMaterial({ color: tint ? '#2b1d14' : '#1c140f', roughness: 0.9 }));
+      hair.scale.set(1 / ws * 0.93, 1 / ws * 0.95, 1 / ws * 1.07); hair.position.set(0, 0.098 / ws, -0.016 / ws); hair.castShadow = true; head.add(hair); }
+  }
   const mixer = new THREE.AnimationMixer(model);
   const act = {}; for (const k of ['Idle', 'Walk', 'Run']) { act[k] = mixer.clipAction(clips[k]); act[k].play(); act[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
   const bones = {}; model.traverse((o) => { if (o.isBone) bones[o.name.replace('mixamorig', '').replace(':', '')] = o; });
@@ -83,6 +98,18 @@ function makeSkinnedHuman(kind, tint = null) {
   const bend = (name, ang, axis = AX.x) => { const b = bones[name]; if (!b || !b.parent) return;
     root.getWorldQuaternion(qR); aW.copy(axis).applyQuaternion(qR); q.setFromAxisAngle(aW, ang);
     b.getWorldQuaternion(qW); b.parent.getWorldQuaternion(qP); qW.premultiply(q); b.quaternion.copy(qP.invert().multiply(qW)); b.updateMatrixWorld(true); };
+  // two-bone IK in world space: elbow bends toward `pole`, the hand ends at `T`
+  const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), vD = new THREE.Vector3(), vP = new THREE.Vector3(), vE = new THREE.Vector3(), qU = new THREE.Quaternion();
+  const rotWorld = (b, from, to) => { qU.setFromUnitVectors(from, to); b.getWorldQuaternion(qW); b.parent.getWorldQuaternion(qP); qW.premultiply(qU); b.quaternion.copy(qP.invert().multiply(qW)); b.updateMatrixWorld(true); };
+  const ik = (side, T, pole) => { const U = bones[side + 'Arm'], L = bones[side + 'ForeArm'], H = bones[side + 'Hand']; if (!U || !L || !H) return;
+    U.getWorldPosition(vA); L.getWorldPosition(vB); H.getWorldPosition(vC); const la = vA.distanceTo(vB), lb = vB.distanceTo(vC);
+    vD.subVectors(T, vA); const d = clamp(vD.length(), 0.05, (la + lb) * 0.999); vD.normalize();
+    const cosA = clamp((la * la + d * d - lb * lb) / (2 * la * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+    vP.copy(pole).addScaledVector(vD, -pole.dot(vD)).normalize(); vE.copy(vA).addScaledVector(vD, la * cosA).addScaledVector(vP, la * sinA);
+    rotWorld(U, vB.clone().sub(vA).normalize(), vE.clone().sub(vA).normalize());
+    L.getWorldPosition(vB); H.getWorldPosition(vC); vE.copy(vA).addScaledVector(vD, d); rotWorld(L, vC.clone().sub(vB).normalize(), vE.sub(vB).normalize()); };
+  const F = new THREE.Vector3(), Rt = new THREE.Vector3(), Up = new THREE.Vector3(0, 1, 0), S = new THREE.Vector3(), Tg = new THREE.Vector3(), Pl = new THREE.Vector3();
+  const frame = (yaw) => { F.set(Math.sin(yaw), 0, Math.cos(yaw)); Rt.set(-Math.cos(yaw), 0, Math.sin(yaw)); };
   rig.handPos = (out) => { const b = bones.RightHand; return b ? b.getWorldPosition(out) : out.set(root.position.x, root.position.y + 1.2, root.position.z); };
   rig.animate = (s, dt) => {
     const sp = s.speed || 0, mode = s.mode || 'idle';
@@ -112,8 +139,27 @@ function makeSkinnedHuman(kind, tint = null) {
       bend('LeftUpLeg', -BEND_SIGN * (1.35 + a)); bend('LeftLeg', BEND_SIGN * (1.45 + a * 0.6)); bend('RightUpLeg', -BEND_SIGN * (1.35 - a)); bend('RightLeg', BEND_SIGN * (1.45 - a * 0.6));
       bend('LeftArm', -BEND_SIGN * 0.9); bend('RightArm', -BEND_SIGN * 0.9); bend('LeftArm', -0.9, AX.z); bend('RightArm', 0.9, AX.z); body.position.y = s.motor ? -0.16 : -0.06;
     }
-    if (s.aim) { bend('RightArm', -BEND_SIGN * 1.35); bend('RightArm', 1.0, AX.z); bend('RightForeArm', 0, AX.x); bend('LeftArm', -BEND_SIGN * 1.1); bend('LeftArm', -0.8, AX.z); bend('Spine1', s.aimPitch || 0, AX.x); }
-    if (rig.punchT > 0) { rig.punchT -= dt; const k = Math.sin((1 - rig.punchT / 0.35) * Math.PI); bend('RightArm', -BEND_SIGN * 1.4 * k); bend('RightArm', 0.9 * k, AX.z); bend('Spine1', -0.35 * k, AX.y); }
+    const ridden = mode === 'ride' || mode === 'sit' || mode === 'down' || mode === 'cower' || mode === 'roll';
+    if (!ridden && (s.aim || rig.punchT > 0) && bones.RightArm && bones.Spine2) {
+      const yaw = s.aimYaw ?? root.rotation.y, pitch = s.aimPitchW || 0; frame(yaw);
+      bones.Spine2.getWorldPosition(S); S.y += 0.12; // chest
+      const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      if (s.aim) { // body turns toward the aim, arms reach for the grip
+        const twist = wrapAngle(yaw - root.rotation.y); bend('Spine1', clamp(twist, -1, 1) * 0.5, AX.y); bend('Spine2', clamp(twist, -1, 1) * 0.3, AX.y); frame(yaw);
+        const two = s.wpn === 'rifle' || s.wpn === 'shotgun';
+        Tg.copy(S).addScaledVector(Rt, two ? 0.15 : 0.04).addScaledVector(dir, two ? 0.14 : 0.5); Tg.y -= two ? 0.08 : 0.02;
+        Pl.set(0, -1, 0).addScaledVector(Rt, 0.6).addScaledVector(F, -0.3); ik('Right', Tg, Pl); rig.gripR = Tg.clone();
+        const Tl = Tg.clone().addScaledVector(dir, two ? 0.36 : 0.0).addScaledVector(Rt, two ? -0.08 : -0.07); if (!two) Tl.y -= 0.03;
+        Pl.set(0, -1, 0).addScaledVector(Rt, -0.7).addScaledVector(F, -0.2); ik('Left', Tl, Pl);
+      }
+      if (rig.punchT > 0) { rig.punchT -= dt; const k = clamp(1 - rig.punchT / 0.35, 0, 1), e = k < 0.35 ? k / 0.35 : 1 - (k - 0.35) / 0.65, armed = !!s.wpn; frame(root.rotation.y);
+        // wind-up behind the right shoulder → strike across the front
+        const sw = armed ? smooth(0.2, 0.55, k) : e; rig.swing = armed ? sw : 0;
+        if (armed) { Tg.copy(S).addScaledVector(Rt, 0.35 - sw * 0.55).addScaledVector(F, -0.15 + sw * 0.6); Tg.y += 0.3 - sw * 0.55; bend('Spine1', (0.5 - sw) * 0.9, AX.y); }
+        else { Tg.copy(S).addScaledVector(Rt, 0.14 - e * 0.1).addScaledVector(F, 0.15 + e * 0.5); Tg.y -= 0.02; bend('Spine1', -0.3 * e, AX.y); }
+        Pl.set(0, -1, 0).addScaledVector(Rt, 0.8); ik('Right', Tg, Pl);
+      } else rig.swing = -1;
+    } else rig.swing = -1;
   };
   return rig;
 }

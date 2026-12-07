@@ -104,7 +104,8 @@ class Combat {
     if (ch.state === 'vehicle' && ch.type !== 'male' && ch.type !== 'female') return;
     const slot = this.current(ch), def = slot ? WEAPONS[slot.id] : null;
     const want = def && def.auto ? input.held('attack') : input.pressed('attack');
-    if (def && (want || input.held('attack'))) ch.aimT = Math.max(ch.aimT, 0.9); // Stitch stands up only while shooting
+    if (def && (want || input.held('attack'))) ch.aimT = Math.max(ch.aimT, def.kind === 'gun' && ch.type !== 'cat' ? 1.8 : 0.9);
+    if (def && def.kind === 'gun' && input.held('aim')) ch.aimT = Math.max(ch.aimT, 0.3); // Stitch stands up only while shooting
     if (!want || ch.fireT > 0) return;
     if (!def) { if (ch.state !== 'vehicle' && (ch.type === 'male' || ch.type === 'female')) { ch.rig.punchT = 0.35; this.melee(ch, 18, 1.5); ch.fireT = 0.4; } return; }
     ch.fireT = def.rate;
@@ -188,8 +189,12 @@ class Combat {
       const off = ch.type === 'dogbike' && ch.dogMode && ch.dogMode !== 'bike' ? [0.1, ch.dogMode === 'skate' ? 0.85 : 0.72, 0.32] : ({ cat: [0.08, 0.62, 0.22], pelican: [0, 0.75, 0.55], dogbike: [0.12, 1.15, 0.35], penguin: [0.2, 0.55, 0.2] }[ch.type] || [0.2, 1.2, 0.3]);
       const s = Math.sin(ch.yaw), c = Math.cos(ch.yaw); m.position.set(ch.pos.x + off[0] * c + off[2] * s, ch.pos.y + off[1], ch.pos.z - off[0] * s + off[2] * c);
     }
-    const pitch = ch === this.g.active && WEAPONS[slot.id].kind === 'gun' ? -(this.g.camRig.pitch - 0.25) : 0;
-    m.rotation.set(pitch, aimYaw, 0, 'YXZ'); m.scale.setScalar(ch.type === 'cat' || ch.type === 'penguin' ? 0.7 : 1);
+    const kind = WEAPONS[slot.id] ? WEAPONS[slot.id].kind : 'item';
+    let pitch = ch === this.g.active && kind === 'gun' ? -(this.g.camRig.pitch - 0.25) : 0, yw = aimYaw;
+    if (kind === 'melee' && r.skinned) { const sw = r.swing ?? -1; // hang by the side, swing from over the shoulder
+      if (sw < 0) pitch = slot.id === 'knife' ? 1.0 : 1.35; else { pitch = -1.9 + sw * 3.0; yw = ch.yaw + 0.6 - sw * 1.3; } }
+    else if (kind === 'gun' && !(ch.armedGun && ch.aimT > 0) && r.skinned) { pitch = 1.3; yw = ch.yaw; } // not aiming: muzzle down
+    m.rotation.set(pitch, yw, 0, 'YXZ'); m.scale.setScalar(ch.type === 'cat' || ch.type === 'penguin' ? 0.7 : 1);
   }
   // ---- tracers ----
   addTracer(a, b) { this.tracers.push({ a: a.clone(), b: b.clone(), t: 0.06 }); if (this.tracers.length > 24) this.tracers.shift(); }

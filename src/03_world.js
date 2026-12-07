@@ -204,7 +204,7 @@ class World {
 
   // ---------------- terrain ----------------
   buildTerrain(data) {
-    const SEG = this.quality === 'low' ? 200 : 320, S = WORLD_HALF * 2;
+    const SEG = this.quality === 'low' ? 280 : 440, S = WORLD_HALF * 2;
     const geo = new THREE.PlaneGeometry(S, S, SEG, SEG); geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
     const c = new THREE.Color(), urbanC = new THREE.Color('#6d725e'), grassC = new THREE.Color('#4d6a31'),
@@ -462,10 +462,10 @@ class World {
   }
   buildSpecials(data) {
     const R = mulberry32(606), M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, ...o }), white = M('#f1eee6'), dome = M('#6f8796', { metalness: 0.5, roughness: 0.35 }), red = M('#c1121f'), dark = M('#2b2d31');
-    const edges = this.edges.filter((e) => e.car && e.sw > 0 && e.len > 40), want = [['mosque', 9], ['petrol', 6], ['church', 2]];
+    const edges = this.edges.filter((e) => e.car && e.sw > 0 && e.len > 40), want = [['mosque', 9], ['petrol', 6], ['church', 2], ['crane', 12], ['mall', 4]];
     for (const [kind, n] of want) for (let k = 0, t = 0; k < n && t < 400; t++) {
-      const e = edges[(R() * edges.length) | 0]; if (!e) break; const A = this.nodes[e.a], r = Math.hypot(A.x + 150, A.z - 300); if (r < 500 || r > 2000) continue;
-      const side = R() < 0.5 ? 1 : -1, W = kind === 'petrol' ? 26 : kind === 'church' ? 18 : 16, D = kind === 'petrol' ? 20 : kind === 'church' ? 28 : 16;
+      const e = edges[(R() * edges.length) | 0]; if (!e) break; const A = this.nodes[e.a], r = Math.hypot(A.x + 150, A.z - 300); if (r < (kind === 'mall' ? 1200 : kind === 'crane' ? 350 : 500) || r > (kind === 'mall' ? 4200 : kind === 'crane' ? 2600 : 2000)) continue;
+      const side = R() < 0.5 ? 1 : -1, W = kind === 'petrol' ? 26 : kind === 'church' ? 18 : kind === 'mall' ? 70 : kind === 'crane' ? 22 : 16, D = kind === 'petrol' ? 20 : kind === 'church' ? 28 : kind === 'mall' ? 64 : kind === 'crane' ? 18 : 16;
       const s = e.len * (0.3 + R() * 0.4), off = e.halfW + e.sw + 2 + D / 2, cx = A.x + e.ux * s - e.uz * side * off, cz = A.z + e.uz * s + e.ux * side * off;
       const pts = this.rectPts(cx, cz, e.ux, e.uz, W, D); if (this.overlapsAny(pts, 1) || !this.roadClear(cx, cz, 1)) continue; let ok = true; for (let i = 0; i < 8 && ok; i += 2) ok = this.roadClear(pts[i], pts[i + 1], 0.3); if (!ok) continue;
       const g = new THREE.Group(), gy = terrainH(cx, cz); g.position.set(cx, gy, cz); g.rotation.y = Math.atan2(-e.uz, e.ux) + (side > 0 ? Math.PI : 0); const B = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y + h / 2, z); g.add(b); return b; };
@@ -476,6 +476,25 @@ class World {
       else if (kind === 'church') { const brick = M('#a8553a'); B(12, 11, 24, brick, 0, -0.5, 0); const rf = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 24, 3), M('#5b2a1e')); rf.scale.set(7.5, 1, 4.5); rf.rotation.x = -Math.PI / 2; rf.position.y = 12.6; g.add(rf);
         B(5, 26, 5, brick, 0, -0.5, 13); const sp = new THREE.Mesh(new THREE.ConeGeometry(3.6, 8, 4), M('#4b2a1e')); sp.rotation.y = Math.PI / 4; sp.position.set(0, 29.5, 13); g.add(sp); B(0.3, 3, 0.3, M('#d4af37', { metalness: 0.8 }), 0, 33.3, 13);
         this.addCollider(pts, gy - 1, gy + 11); }
+      else if (kind === 'crane') { // unfinished concrete frame + tower crane
+        const conc = M('#a7a49d', { roughness: 0.95 }), yel = M('#f2b705', { roughness: 0.5, metalness: 0.3 }), fl = 6 + ((R() * 7) | 0), done = fl - 2 - ((R() * 2) | 0);
+        for (let f = 0; f <= fl; f++) { B(20, 0.3, 16, conc, 0, f * 3.2 - 0.3, 0); if (f < fl) for (const x of [-9.6, -3.2, 3.2, 9.6]) for (const z of [-7.6, 0, 7.6]) B(0.45, 2.9, 0.45, conc, x, f * 3.2, z);
+          if (f < done && f > 0) { B(20, 2.9, 0.25, M(f % 2 ? '#b5523b' : '#a94b36'), 0, f * 3.2, -7.9); B(0.25, 2.9, 16, M('#ad4f38'), -9.9, f * 3.2, 0); } }
+        const scaf = M('#6f7378', { metalness: 0.6 }); for (let f = 0; f < fl; f++) B(20.6, 0.08, 0.9, scaf, 0, f * 3.2 + 1.5, 8.6);
+        const top = fl * 3.2 + 14, mx = 13; B(1.6, top, 1.6, yel, mx, -0.5, -4); B(3, 3.2, 3, M('#3b3f44'), mx, top - 0.5, -4);
+        const jib = new THREE.Group(); jib.position.set(mx, top + 2.7, -4); g.add(jib); const jb = (w2, h2, d2, m2, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, d2), m2); b.position.set(x, y, z); b.castShadow = true; jib.add(b); return b; };
+        jb(42, 1.2, 1.2, yel, -16, 0.6, 0); jb(12, 1.2, 1.2, yel, 9, 0.6, 0); jb(3, 2.4, 2.6, M('#7d8186'), 13.5, -0.4, 0); jb(0.3, 5, 0.3, yel, 0, 3.4, 0);
+        const cab = jb(0.06, 18, 0.06, M('#222'), -24, -8.4, 0); void cab; jb(1.4, 0.6, 1.4, M('#333'), -24, -17.6, 0); jb(3, 0.4, 2, M('#8a5a34'), -24, -18.4, 0);
+        jib.rotation.y = R() * TAU; (this.cranes ||= []).push(jib);
+        this.addCollider(pts, gy - 1, gy + fl * 3.2); const cs0 = Math.cos(g.rotation.y), sn0 = Math.sin(g.rotation.y); this.addCollider(this.rectPts(cx + mx * cs0 - 4 * sn0, cz - mx * sn0 - 4 * cs0, cs0, -sn0, 1.6, 1.6), gy - 1, gy + top, 'prop'); }
+      else if (kind === 'mall') { // shopping centre with a parking lot in front
+        const cl = M('#e4e1da'), gl = M('#8fb0c4', { metalness: 0.6, roughness: 0.12 }); B(56, 13, 36, cl, 0, -0.5, -12); B(54, 7, 0.3, gl, 0, 0.3, 6.1); B(20, 15, 4, M('#20242a'), 0, -0.5, 7.5);
+        const names = ['QENDRA TREGTARE', 'PRISHTINA MALL', 'GRAND STORE', 'ALBI CENTER']; const st = canvasTex(1024, 160, (c2, w2, h2) => { c2.fillStyle = '#20242a'; c2.fillRect(0, 0, w2, h2); c2.fillStyle = '#ff5a5f'; c2.font = 'bold 110px system-ui'; c2.textAlign = 'center'; c2.fillText(names[k % 4], w2 / 2, 120); });
+        const sgn = new THREE.Mesh(new THREE.PlaneGeometry(19, 3), new THREE.MeshStandardMaterial({ map: st, emissive: '#ffffff', emissiveMap: st, emissiveIntensity: 0.45 })); sgn.position.set(0, 12, 9.55); g.add(sgn); this.lampMats.push(sgn.material);
+        const lot = canvasTex(512, 256, (c2, w2, h2) => { c2.fillStyle = '#3a3d42'; c2.fillRect(0, 0, w2, h2); c2.strokeStyle = '#f2f2f2'; c2.lineWidth = 3; for (let i = 0; i <= 16; i++) { const x = 16 + i * 30; c2.beginPath(); c2.moveTo(x, 10); c2.lineTo(x, 100); c2.moveTo(x, 156); c2.lineTo(x, 246); c2.stroke(); } });
+        const lp = new THREE.Mesh(new THREE.PlaneGeometry(68, 24), new THREE.MeshStandardMaterial({ map: lot, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 })); lp.rotation.x = -Math.PI / 2; lp.position.set(0, 0.06, 20); g.add(lp);
+        for (let i = 0; i < 6; i++) { B(0.2, 7, 0.2, M('#555'), -30 + i * 12, 0, 20); B(1.2, 0.2, 0.4, M('#ddd', { emissive: '#ffe6b0', emissiveIntensity: 0.6 }), -30 + i * 12, 7, 20); }
+        const cs1 = Math.cos(g.rotation.y), sn1 = Math.sin(g.rotation.y); this.addCollider(this.rectPts(cx - 12 * sn1, cz - 12 * cs1, cs1, -sn1, 56, 36), gy - 1, gy + 12.5); }
       else { B(26, 0.6, 14, M('#f4f4f2'), 0, 5.4, 0); for (const x of [-9, 0, 9]) B(0.5, 5.4, 0.5, dark, x, 0, 0); B(26, 1.1, 14.2, red, 0, 5.2, 0);
         for (const x of [-7, 7]) { B(1, 1.6, 0.6, M('#e9ecef'), x, 0, 0); B(1.1, 0.4, 0.7, red, x, 1.6, 0); }
         B(14, 4, 6, M('#e9ecef'), 0, -0.3, -9); const sg = canvasTex(256, 128, (c, w2, h) => { c.fillStyle = '#c1121f'; c.fillRect(0, 0, w2, h); c.fillStyle = '#fff'; c.font = 'bold 54px system-ui'; c.textAlign = 'center'; c.fillText('PETROL', w2 / 2, 84); });
@@ -736,6 +755,11 @@ class World {
   }
 
   // ---------------- queries used by gameplay ----------------
+  solidAt(x, z) { // a collider tall enough to block a person standing on the ground here
+    if (this.photo) return null; const list = this.colGrid.query(x, z, x, z, this._tmp), h = terrainH(x, z);
+    for (const c of list) if (x >= c.minx && x <= c.maxx && z >= c.minz && z <= c.maxz && c.y1 > h + 1.2 && c.y0 < h + 2 && pointInPoly(c.pts, x, z)) return c;
+    return null;
+  }
   pointInBuilding(x, z) {
     if (this.photo) return null;
     const list = this.colGrid.query(x, z, x, z, this._tmp);

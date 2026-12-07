@@ -39,7 +39,7 @@ const DISTRICTS_LL = [
   ['Kodra e Diellit', 42.6590, 21.1800], ['Mati 1', 42.6640, 21.1760], ['Velania', 42.6560, 21.1720],
   ['Lakrishte', 42.6500, 21.1650], ['Kalabria', 42.6450, 21.1560], ['Tophane', 42.6705, 21.1630],
   ['Kodra e Trimave', 42.6730, 21.1720], ['Bregu i Diellit', 42.6520, 21.1760], ['Gërmia', 42.6730, 21.1950],
-  ['Emshir', 42.6400, 21.1650], ['Lagjja e Muhaxherëve', 42.6690, 21.1520],
+  ['Emshir', 42.6400, 21.1650], ['Lagjja e Muhaxherëve', 42.6690, 21.1520], ['Zona Industriale', 42.6430, 21.1180],
 ];
 
 // Main arteries (approximate geometry, real names). [lat,lon] pairs.
@@ -61,6 +61,7 @@ const BAKED_ROADS = [
   ['Rruga Prishtinë–Pejë (M9)', 'primary', [[42.6600, 21.1500], [42.6610, 21.1440], [42.6620, 21.1370], [42.6630, 21.1300], [42.6640, 21.1230], [42.6650, 21.1150]]],
   ['Rruga Prishtinë–Graçanicë', 'primary', [[42.6480, 21.1640], [42.6440, 21.1655], [42.6400, 21.1675], [42.6370, 21.1690], [42.6340, 21.1705]]],
   ['Rruga Lidhja e Pejës', 'tertiary', [[42.6510, 21.1610], [42.6495, 21.1625], [42.6480, 21.1640]]],
+  ['Rruga Elez Berisha', 'primary', [[42.6474, 21.1250], [42.6455, 21.1212], [42.6436, 21.1176], [42.6418, 21.1143], [42.6402, 21.1100], [42.6390, 21.1060]]],
   ['Rruga Ilaz Agushi', 'footway', [[42.6655, 21.1658], [42.6662, 21.1665], [42.6664, 21.1680], [42.6670, 21.1695]]],
 ];
 const BAKED_PARKS = [
@@ -170,7 +171,7 @@ function osmToWorldData(json) {
 // ---- live OpenStreetMap download (Overpass API) with Cache-API persistence ----
 const OVERPASS_ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 function overpassQuery(withBuildings) {
-  const bb = '42.636,21.122,42.690,21.205', bbB = '42.652,21.148,42.672,21.178';
+  const bb = '42.632,21.104,42.690,21.205', bbB = '42.652,21.148,42.672,21.178';
   return `[out:json][timeout:90];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|residential|unclassified|living_street|pedestrian)$"](${bb});`
     + (withBuildings ? `way["building"](${bbB});` : '') + `way["leisure"="park"](${bb});way["landuse"="forest"](${bb}););out geom;`;
 }

@@ -17,6 +17,7 @@ class TouchControls {
       for (const t of e.changedTouches) {
         const el = document.elementFromPoint(t.clientX, t.clientY), btn = el && el.closest('.tb');
         if (btn) { e.preventDefault(); this.press(btn, true); btn.dataset.tid = t.identifier; continue; }
+        { const mr = $('minimap-wrap').getBoundingClientRect(); if (t.clientX >= mr.left && t.clientX <= mr.right && t.clientY >= mr.top && t.clientY <= mr.bottom) { e.preventDefault(); game.hud.openBig(true); continue; } }
         if (el && el.closest('#joy') && this.joyId === null) { e.preventDefault(); this.joyId = t.identifier; setJoy(t); continue; }
         this.lookIds.set(t.identifier, [t.clientX, t.clientY]); e.preventDefault();
       }

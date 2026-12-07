@@ -56,7 +56,7 @@ const GEO = {
   unproject(x, z) { return { lat: this.lat0 - z / this.mLat, lon: this.lon0 + x / this.mLon }; },
 };
 GEO.init();
-const WORLD_HALF = 3200;           // playable square: 6.4 km × 6.4 km at 1:1
+const WORLD_HALF = 4800;           // playable square: 9.6 km × 9.6 km at 1:1 (reaches Kolegji AAB in the west)
 
 // ---------- terrain (analytic so physics and mesh agree) ---------------------
 function vnoise(x, z) {
@@ -68,6 +68,8 @@ function vnoise(x, z) {
 function fbm(x, z) { return vnoise(x, z) * 0.55 + vnoise(x * 2.1 + 17, z * 2.1 - 9) * 0.28 + vnoise(x * 4.3 - 5, z * 4.3 + 31) * 0.17; }
 // Elevation relative to Skanderbeg Square (~652 m ASL). Shapes: Sunny Hill/Mati to the
 // east, Gërmia hills rising NE toward ~850–900 m, Dragodan/Arbëria to the west.
+// flattened building pads (Kolegji AAB campus): [x, z] from GEO, flat inside r1, blended out to r2
+const FLAT_PADS = [{ x: -4243.8, z: 2643.7, r1: 130, r2: 210 }];
 function terrainAnalytic(x, z) {
   let h = 0;
   h += 55 * smooth(300, 1800, x);
@@ -75,9 +77,12 @@ function terrainAnalytic(x, z) {
   h += 48 * smooth(-500, -2300, x) * (0.7 + 0.3 * smooth(-800, 800, z));
   h -= 14 * smooth(700, 2800, z);
   const r = Math.hypot(x, z);
-  h += (1.5 + 16 * smooth(700, 2600, r)) * fbm(x * 0.0021, z * 0.0021);
+  h -= 72 * smooth(-2700, -4300, x); // down to the Fushë Kosovë plain
+  h += (1.5 + 16 * smooth(700, 2600, r)) * fbm(x * 0.0021, z * 0.0021) * (1 - 0.8 * smooth(-3000, -4200, x));
+  for (const p of FLAT_PADS) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r2) { if (p.h === undefined) { p.h = 0; const hh = terrainAnalyticRaw(p.x, p.z); p.h = hh; } h += (p.h - h) * (1 - smooth(p.r1, p.r2, d)); } }
   return h;
 }
+function terrainAnalyticRaw(x, z) { const save = FLAT_PADS.length; const pads = FLAT_PADS.splice(0, save); const h = terrainAnalytic(x, z); FLAT_PADS.push(...pads); return h; }
 
 let terrainH = terrainAnalytic;
 const setTerrainFn = (fn) => { terrainH = fn; };
@@ -86,7 +91,7 @@ const setTerrainFn = (fn) => { terrainH = fn; };
 const BINDINGS = {
   fwd: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'],
   camL: ['ArrowLeft'], camR: ['ArrowRight'], camU: ['ArrowUp'], camD: ['ArrowDown'],
-  attack: ['KeyF'], nextWeapon: ['KeyX'], drop: ['KeyG'], jetpack: ['KeyJ'], minigame: ['KeyB'], locker: ['KeyL'], confirm: ['Enter', 'NumpadEnter'],
+  attack: ['KeyF'], aim: ['Mouse2'], nextWeapon: ['KeyX'], drop: ['KeyG'], jetpack: ['KeyJ'], minigame: ['KeyB'], locker: ['KeyL'], confirm: ['Enter', 'NumpadEnter'],
   jump: ['Space'], sprint: ['ShiftLeft', 'ShiftRight'], crouch: ['KeyC', 'ControlLeft'], interact: ['KeyE'],
   punch: ['KeyF'], horn: ['KeyQ'], map: ['KeyM'], help: ['KeyH'], next: ['Tab'], pause: ['KeyP'],
   c1: ['Digit1'], c2: ['Digit2'], c3: ['Digit3'], c4: ['Digit4'], c5: ['Digit5'], c6: ['Digit6'],
@@ -114,8 +119,9 @@ const Input = {
       if (this.locked || this.dragging) { this.mdx += e.movementX || 0; this.mdy += e.movementY || 0; }
       else if (e.target === canvas && this.hoverLook) { this.mdx += (e.movementX || 0) * 0.6; this.mdy += (e.movementY || 0) * 0.6; }
     });
-    canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && this.locked) { this.edge.add('Mouse0'); this.down.add('Mouse0'); } });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.down.delete('Mouse0'); });
+    canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && this.locked) { this.edge.add('Mouse0'); this.down.add('Mouse0'); } if (e.button === 2) this.down.add('Mouse2'); });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.down.delete('Mouse0'); if (e.button === 2) this.down.delete('Mouse2'); });
     canvas.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
   },
   hoverLook: true,

@@ -90,7 +90,12 @@ class HUD {
     this.g = game; this.t = 0; this.el = {}; for (const id of ['h-district', 'h-street', 'h-clock', 'h-geo', 'h-speed', 'h-mode', 'h-extra', 'hint', 'perf', 'chars']) this.el[id] = $(id);
     this.mm = $('minimap').getContext('2d'); this.big = $('bigmap-c'); this.bigOpen = false;
     this.el.chars.innerHTML = game.chars.map((c, i) => `<div class="slot" id="slot${i}"><div class="ico">${CHAR_ICONS[c.type]}</div><div class="nm">${c.name}</div><div class="k">${i + 1}</div></div>`).join('');
-    $('bigmap').addEventListener('click', (e) => this.onBigClick(e));
+    this.big.addEventListener('click', (e) => this.onBigClick(e));
+    $('bm-close').addEventListener('click', () => this.openBig(false));
+    $('minimap-wrap').addEventListener('click', (e) => { e.stopPropagation(); this.openBig(true); });
+    $('minimap-wrap').addEventListener('touchend', (e) => { e.preventDefault(); e.stopPropagation(); this.openBig(true); }, { passive: false });
+    $('minimap-wrap').addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    $('bm-list').addEventListener('click', (e) => { const it = e.target.closest('.bm-item'); if (it) this.travelTo(+it.dataset.i); });
   }
   setActive(i) { this.g.chars.forEach((c, k) => $('slot' + k).classList.toggle('on', k === i)); }
   update(dt) {
@@ -157,21 +162,63 @@ class HUD {
     const a = Math.PI + g.camRig.yaw, nx = 100 + (0 * Math.cos(a) - -88 * Math.sin(a)), ny = 100 + (0 * Math.sin(a) + -88 * Math.cos(a));
     c.fillStyle = '#fff'; c.font = 'bold 12px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', nx, ny);
   }
-  openBig(open) { this.bigOpen = open; $('bigmap').style.display = open ? 'block' : 'none'; if (open) { if (document.exitPointerLock) document.exitPointerLock(); this.drawBig(); } }
-  drawBig() {
-    const w = this.g.world, S = Math.min(innerWidth, innerHeight) * 0.9; if (this.big.width !== Math.round(S)) { this.big.width = this.big.height = Math.round(S); }
-    const c = this.big.getContext('2d'), sc = S / w.mapCanvas.width; c.drawImage(w.mapCanvas, 0, 0, S, S);
-    const P = (x, z) => [(x + WORLD_HALF) * w.mapScale * sc, (z + WORLD_HALF) * w.mapScale * sc];
-    c.font = '600 11px system-ui'; c.textAlign = 'left';
-    for (const l of w.data.landmarks) { const [x, y] = P(l.x, l.z); c.fillStyle = '#ff7a59'; c.beginPath(); c.arc(x, y, 4, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.fillText(l.name, x + 6, y + 4); }
-    for (const d of w.data.districts) { const [x, y] = P(d.x, d.z); c.fillStyle = 'rgba(255,255,255,.45)'; c.textAlign = 'center'; c.fillText(d.name.toUpperCase(), x, y); }
-    this.g.chars.forEach((ch) => { const t = this.g.camRig.targetInfo(ch); const [x, y] = P(t.x, t.z); c.fillStyle = ch === this.g.active ? '#ffcf4a' : '#4cc9f0'; c.beginPath(); c.arc(x, y, 6, 0, TAU); c.fill();
-      c.fillStyle = '#000'; c.font = '10px system-ui'; c.textAlign = 'center'; c.fillText(ch.name[0], x, y + 3.5); c.font = '600 11px system-ui'; });
+  // ---- fast travel: named destinations, numbered pins, safe arrival spots ----
+  destinations() {
+    if (this._dest) return this._dest;
+    const g = this.g, w = g.world, L = {}; for (const l of w.data.landmarks || []) L[l.id] = l;
+    const AL = { skanderbeg: ['Sheshi Skënderbeu', 'Qendra'], stadium: ['Stadiumi Fadil Vokrri', 'Futboll · Pallati i Rinisë afër'], palace: ['Pallati i Rinisë dhe Sporteve', 'Qendra'], newborn: ['Monumenti NEWBORN', 'Qendra'],
+      grandhotel: ['Grand Hotel Prishtina', 'Bulevardi Nëna Terezë'], library: ['Biblioteka Kombëtare', 'Kampusi Universitar'], cathedral: ['Katedralja Nënë Tereza', 'Kampusi Universitar'], government: ['Ndërtesa e Qeverisë', 'Qendra'],
+      clinton: ['Statuja Bill Clinton', 'Bulevardi Bill Klinton'], mosque: ['Çarshia · Xhamia e Çarshisë', 'Qyteti i vjetër'], clock: ['Sahatkulla', 'Çarshia'], germia: ['Parku i Gërmisë', 'Natyrë · kodra'] };
+    const out = [];
+    const add = (name, sub, x, z, exact) => out.push({ name, sub, x, z, exact });
+    for (const id of ['skanderbeg', 'stadium', 'mosque', 'newborn', 'palace', 'grandhotel', 'library', 'cathedral', 'clock', 'clinton', 'government', 'germia']) if (L[id]) add(AL[id][0], AL[id][1], L[id].x, L[id].z);
+    if (g.aab) add('Kolegji AAB', 'Kampusi · hyr brenda!', g.aab.entrance.x, g.aab.entrance.z, true);
+    if (g.circuit && g.circuit.portal) add('Pista Grand Prix 🏁', 'Gara me 5 lojtarë', g.circuit.portal.x + 4, g.circuit.portal.z + 4, true);
+    for (const it of g.interiors || []) { const n = { cafe: ['Kafe Sheshi ☕', 'Brendësi'], armory: ['Armëtaria 🔫', 'Armë falas'], gallery: ['Galeria 🖼️', 'Ekspozitë'] }[it.def.kind]; if (n) { const c = Math.cos(it.group.rotation.y), s = Math.sin(it.group.rotation.y); add(n[0], n[1], it.x + s * 9, it.z + c * 9, true); } }
+    const sp = (w.data.specials || []); const pet = sp.find((s) => s.kind === 'petrol'), ch = sp.find((s) => s.kind === 'church');
+    if (pet) add('Pompë benzine ⛽', 'Rruga kryesore', pet.x, pet.z); if (ch) add('Kisha', 'Lagje', ch.x, ch.z);
+    // arrival spot: nearest open ground (not inside / on top of a building)
+    for (const d of out) { if (d.exact) continue; let found = false;
+      for (let r = 6; r < 160 && !found; r += 5) for (let k = 0; k < 16 && !found; k++) { const a = k / 16 * TAU, x = d.x + Math.cos(a) * r, z = d.z + Math.sin(a) * r;
+        if (Math.abs(w.groundAt(x, z, 1e4, 0) - terrainH(x, z)) < 0.4 && !w.solidAt(x, z)) { d.x = x; d.z = z; found = true; } } }
+    this._dest = out; return out;
   }
+  openBig(open) {
+    this.bigOpen = open; $('bigmap').style.display = open ? 'flex' : 'none';
+    if (open) { if (document.exitPointerLock) document.exitPointerLock(); const D = this.destinations();
+      $('bm-list').innerHTML = D.map((d, i) => `<div class="bm-item" data-i="${i}"><span class="n">${i + 1}</span><span>${d.name}<small>${d.sub}</small></span></div>`).join('');
+      requestAnimationFrame(() => this.drawBig()); }
+  }
+  bigView() { // square region covering every destination (plus the player) with a margin
+    const D = this.destinations(), T = this.g.camRig.targetInfo(this.g.active); let x0 = T.x, x1 = T.x, z0 = T.z, z1 = T.z;
+    for (const d of D) { x0 = Math.min(x0, d.x); x1 = Math.max(x1, d.x); z0 = Math.min(z0, d.z); z1 = Math.max(z1, d.z); }
+    const size = Math.max(x1 - x0, z1 - z0) + 500, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; return { x0: cx - size / 2, z0: cz - size / 2, size };
+  }
+  drawBig() {
+    const w = this.g.world, box = $('bm-mapbox'), S = Math.max(200, Math.floor(Math.min(box.clientWidth, box.clientHeight)));
+    const dpr = Math.min(2, devicePixelRatio || 1); if (this.big.width !== S * dpr) { this.big.width = this.big.height = S * dpr; this.big.style.width = this.big.style.height = S + 'px'; }
+    const c = this.big.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); const V = this.view = this.bigView(), k = w.mapScale;
+    c.fillStyle = '#10161a'; c.fillRect(0, 0, S, S);
+    c.drawImage(w.mapCanvas, (V.x0 + WORLD_HALF) * k, (V.z0 + WORLD_HALF) * k, V.size * k, V.size * k, 0, 0, S, S);
+    const P = (x, z) => [(x - V.x0) / V.size * S, (z - V.z0) / V.size * S];
+    c.textAlign = 'center'; c.font = '600 10px system-ui';
+    for (const d of w.data.districts) { const [x, y] = P(d.x, d.z); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillText(d.name.toUpperCase(), x, y); }
+    const boxes = [], D = this.destinations();
+    D.forEach((d, i) => { const [x, y] = P(d.x, d.z); c.fillStyle = '#ffcf4a'; c.strokeStyle = '#111'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 10, 0, TAU); c.fill(); c.stroke();
+      c.fillStyle = '#111'; c.font = 'bold 11px system-ui'; c.textAlign = 'center'; c.fillText(String(i + 1), x, y + 4); d.px = x; d.py = y; });
+    c.font = '600 12px system-ui'; c.textAlign = 'left';
+    D.forEach((d) => { const tw = c.measureText(d.name).width, bx = d.px + 13, by = d.py - 8, r = [bx, by, tw + 8, 17];
+      if (boxes.some((b) => r[0] < b[0] + b[2] && r[0] + r[2] > b[0] && r[1] < b[1] + b[3] && r[1] + r[3] > b[1]) || bx + tw > S) return; boxes.push(r);
+      c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(r[0], r[1], r[2], r[3]); c.fillStyle = '#fff'; c.fillText(d.name, bx + 4, d.py + 5); });
+    this.g.chars.forEach((ch) => { const t = this.g.camRig.targetInfo(ch); const [x, y] = P(t.x, t.z); c.fillStyle = ch === this.g.active ? '#4cff8a' : '#4cc9f0'; c.beginPath(); c.arc(x, y, ch === this.g.active ? 7 : 5, 0, TAU); c.fill();
+      if (ch === this.g.active) { c.fillStyle = '#fff'; c.font = 'bold 12px system-ui'; c.textAlign = 'center'; c.fillText('TI', x, y - 11); } });
+  }
+  travelTo(i) { const d = this.destinations()[i]; if (!d) return; this.g.teleport(d.x, d.z); this.openBig(false); this.g.combat && this.g.combat.toast('📍 ' + d.name); }
   onBigClick(e) {
-    const r = this.big.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
-    const w = this.g.world, u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
-    this.g.teleport(u * WORLD_HALF * 2 - WORLD_HALF, v * WORLD_HALF * 2 - WORLD_HALF); this.openBig(false); void w;
+    const r = this.big.getBoundingClientRect(), V = this.view; if (!V) return; const mx = e.clientX - r.left, my = e.clientY - r.top, S = r.width;
+    const D = this.destinations(); let best = -1, bd = 18; D.forEach((d, i) => { const dd = Math.hypot(d.px - mx, d.py - my); if (dd < bd) { bd = dd; best = i; } });
+    if (best >= 0) { this.travelTo(best); return; }
+    this.g.teleport(V.x0 + mx / S * V.size, V.z0 + my / S * V.size); this.openBig(false);
   }
 }
 

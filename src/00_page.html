@@ -35,9 +35,21 @@
   #help table { border-collapse: collapse; width: 100%; }
   #help td { padding: 2px 6px; vertical-align: top; }
   #help td:first-child { color: var(--acc); white-space: nowrap; font-weight: 600; width: 1%; }
-  #bigmap { position: fixed; inset: 0; display: none; background: rgba(6,8,10,.88); z-index: 5; cursor: crosshair; }
-  #bigmap canvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); border: 1px solid var(--line); border-radius: 8px; }
-  #bigmap .cap { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); color: var(--mut); }
+  #bigmap { position: fixed; inset: 0; display: none; flex-direction: column; background: rgba(6,8,10,.9); z-index: 6; }
+  #bigmap .cap { padding: calc(10px + env(safe-area-inset-top)) 56px 6px; text-align: center; color: #fff; font: 600 14px system-ui; }
+  #bigmap .cap span { color: var(--mut); font-weight: 400; }
+  #bm-body { flex: 1; display: flex; gap: 12px; padding: 4px calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); min-height: 0; }
+  #bm-mapbox { flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  #bigmap-c { border: 1px solid var(--line); border-radius: 8px; cursor: crosshair; touch-action: none; }
+  #bm-list { width: 270px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; -webkit-overflow-scrolling: touch; }
+  .bm-item { background: rgba(255,255,255,.07); border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; color: #fff; cursor: pointer; font: 600 13px system-ui; text-align: left; display: flex; gap: 8px; align-items: center; }
+  .bm-item:hover, .bm-item:active { background: rgba(255,207,74,.22); border-color: #ffcf4a; }
+  .bm-item .n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #ffcf4a; color: #111; display: grid; place-items: center; font-size: 12px; }
+  .bm-item small { display: block; color: var(--mut); font-weight: 400; font-size: 11px; }
+  #bm-close { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; font-size: 18px; cursor: pointer; }
+  #minimap-wrap { cursor: pointer; pointer-events: auto; }
+  @media (max-aspect-ratio: 1/1) { #bm-body { flex-direction: column; } #bm-list { width: auto; max-height: 40vh; } }
+  @media (max-height: 500px) and (min-aspect-ratio: 1/1) { #bm-list { width: 210px; } .bm-item { padding: 6px 8px; font-size: 12px; } }
   #start { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
     background: radial-gradient(1200px 700px at 50% 35%, rgba(30,50,80,.55), rgba(5,7,10,.94)); }
   #start .card { width: min(720px, 94vw); padding: 26px 30px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line); }
@@ -166,7 +178,7 @@
 <div id="feed"></div>
 <div id="perf" class="panel"></div>
 <div id="attrib">Map data © OpenStreetMap contributors (ODbL)</div>
-<div id="bigmap"><div class="cap">Click anywhere to travel there with the active character · M / Esc to close</div><canvas id="bigmap-c"></canvas></div>
+<div id="bigmap"><div class="cap">🗺️ Udhëtim i shpejtë <span>· prek një vend (ose kudo në hartë) për t'u teleportuar · M / Esc mbyll</span></div><div id="bm-close">✕</div><div id="bm-body"><div id="bm-mapbox"><canvas id="bigmap-c"></canvas></div><div id="bm-list"></div></div></div>
 
 <div id="help" class="panel"></div>
 

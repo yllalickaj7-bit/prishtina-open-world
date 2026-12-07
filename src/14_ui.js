@@ -5,9 +5,9 @@
 // ============================================================================
 const HELP_PC = [
   ['Të përgjithshme', [['1–6 / Tab', 'Zgjidh personazhin: Yll, Teuta Selimi, Stitch, Blerjon, Maxi, Pingo'], ['Shigjetat / miu', 'Kthe kamerën (klik në lojë e kap miun) · rrota: zoom'],
-    ['M', 'Harta e qytetit (kliko për të shkuar atje)'], ['H', 'Kjo listë'], ['P', 'Pauzë'], ['T · [ ]', 'Shpejto kohën · ora −1 / +1'], ['R', 'Ndërro motin'], ['Esc', 'Mbyll dritaret']]],
+    ['M / klik në minimap', 'Udhëtim i shpejtë: harta me emrat e vendeve (Stadiumi Fadil Vokrri, Çarshia, Kolegji AAB…) — kliko për t\'u teleportuar'], ['H', 'Kjo listë'], ['P', 'Pauzë'], ['T · [ ]', 'Shpejto kohën · ora −1 / +1'], ['R', 'Ndërro motin'], ['Esc', 'Mbyll dritaret']]],
   ['Në këmbë', [['W A S D', 'Lëviz'], ['Shift', 'Vrapo'], ['Space', 'Kërce (Teuta: dyfish) · mbaje te muri për t\'u ngjitur'], ['C / Ctrl', 'Rrokullisje'], ['E', 'Hyr / dil nga makina, motorri, biçikleta']]],
-  ['Armët', [['F / klik i majtë', 'Gjuaj ose godit (pa armë = grusht)'], ['L', 'Dollapi i armëve (rrotullo me A/D ose rrotën, zgjidh me Enter)'], ['X', 'Arma tjetër me shpejtësi'], ['G', 'Lësho armën'], ['—', 'Merr armë, ❤ kuti ndihme dhe 🛡 jelekë duke kaluar sipër tyre']]],
+  ['Armët', [['F / klik i majtë', 'Gjuaj ose godit (pa armë = grusht)'], ['Klik i djathtë (mbaje)', 'Shenjo me armë'], ['L', 'Dollapi i armëve (rrotullo me A/D ose rrotën, zgjidh me Enter)'], ['X', 'Arma tjetër me shpejtësi'], ['G', 'Lësho armën'], ['—', 'Merr armë, ❤ kuti ndihme dhe 🛡 jelekë duke kaluar sipër tyre']]],
   ['Makina', [['W / S', 'Gaz / frena dhe mbrapa'], ['A / D', 'Majtas / djathtas'], ['Space', 'Frena e dorës (drift)'], ['Q', 'Bori'], ['E', 'Dil']]],
   ['Motorr / biçikletë', [['W', 'Gaz / pedalo (Shift = më shpejt)'], ['S', 'Frena'], ['A / D', 'Kthehu'], ['Space', 'Kërce mbi trotuar'], ['Q', 'Zile']]],
   ['Jetpack (Yll, Teuta)', [['J', 'Ndize / fike'], ['Space (mbaje)', 'Fluturo lart'], ['W A S D', 'Drejtimi në ajër']]],
@@ -15,10 +15,10 @@ const HELP_PC = [
   ['Blerjon 🐦', [['Space', 'Rrah krahët / ngrihu'], ['W', 'Përpara'], ['S', 'Ulu poshtë'], ['A / D', 'Kthehu'], ['Shift', 'Zhytje'], ['C', 'Ulu në tokë']]],
   ['Maxi 🐕', [['E', 'Biçikletë → skateboard → në këmbë (E pranë tyre për t\'i hipur sërish)'], ['W / S', 'Pedalo ose shtyj skateboard-in / frena'], ['Space', 'Kërce (ollie)']]],
   ['Pingo 🐧', [['Space', 'Kërce'], ['C (mbaje duke lëvizur)', 'Rrëshqit mbi bark']]],
-  ['Minilojëra', [['Rrezja e verdhë', 'Gara e Qytetit (hyr me çfarëdo)'], ['B (me Stitch)', 'Gjuetia e pëllumbave']]],
+  ['Minilojëra & vende', [['Rrezja e verdhë', 'Gara e Qytetit (hyr me çfarëdo)'], ['Unaza e kuqe 🏁', 'Pista: gara me 5 lojtarë (me këmbë ose me makinë)'], ['B (me Stitch)', 'Gjuetia e pëllumbave'], ['🏺', '160 artefakte nëpër qytet (disa brenda ndërtesave)'], ['Kolegji AAB', 'Hyr brenda: auditori, klasa, biblioteka, kafeteria']]],
 ];
 const HELP_PHONE = [
-  ['Lëvizja & kamera', [['Rrethi majtas', 'Lëviz (shtyje larg për vrap / gaz)'], ['Prek kudo tjetër', 'Kthe kamerën'], ['Ikonat lart', 'Zgjidh personazhin'], ['🗺️ ☁️ ⛶', 'Harta, moti, ekran i plotë']]],
+  ['Lëvizja & kamera', [['Rrethi majtas', 'Lëviz (shtyje larg për vrap / gaz)'], ['Prek kudo tjetër', 'Kthe kamerën'], ['Ikonat lart', 'Zgjidh personazhin'], ['Prek minimapin / 🗺️', 'Udhëtim i shpejtë — prek emrin e vendit'], ['☁️ ⛶', 'Moti, ekran i plotë']]],
   ['Butonat djathtas', [['JUMP / FLAP / HOP', 'Kërce, fluturo, ollie'], ['FIRE / PUNCH', 'Gjuaj ose godit'], ['WEAPON', 'Arma tjetër'], ['🔒 Dollapi', 'Rrota e armëve (rrëshqit gishtin, prek armën)'],
     ['E · ENTER / EXIT', 'Hyr ose dil nga mjetet'], ['ROLL / SNEAK / SLIDE / LAND', 'Sipas personazhit'], ['RUN / FAST / DIVE', 'Shpejtësi'], ['JET', 'Jetpack (Yll, Teuta)'], ['HORN / BELL', 'Bori, zile'], ['HUNT', 'Gjuetia e pëllumbave (Stitch)']]],
   ['Në makinë', [['Rrethi lart / poshtë', 'Gaz / frena'], ['Rrethi majtas / djathtas', 'Drejtimi'], ['DRIFT', 'Frena e dorës']]],

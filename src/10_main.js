@@ -19,7 +19,7 @@ class Game {
     await Models.load((t) => setStatus(t));
     this.world = new World(this.scene); this.world.game = this; this.staticRigs = []; this.pendingPickups = [];
     this.spawnAt = (s, o) => [-0.67 * s + 0.74 * o, 0.74 * s + 0.67 * o];
-    await this.world.build(this.data, this.quality, (t) => setStatus(t), !!gkey, () => { this.interiors = buildInteriors(this.world, this); });
+    await this.world.build(this.data, this.quality, (t) => setStatus(t), !!gkey, () => { this.interiors = buildInteriors(this.world, this); try { this.aab = buildAAB(this.world, this); } catch (e) { console.warn('AAB', e); } });
     if (gkey) {
       const pt = new PhotorealTiles(this, gkey);
       try { this.photo = pt; await pt.init((t) => setStatus(t)); this.world.setPhotoreal(pt);
@@ -29,7 +29,7 @@ class Game {
         if (pt.holder) this.scene.remove(pt.holder); try { pt.tiles && pt.tiles.dispose(); } catch (e) { /* ignore */ }
         setStatus('Google Earth 3D unavailable: ' + err.message + ' — building the offline city instead…');
         this.photoError = err.message; this.world.dispose(); this.world = new World(this.scene); this.world.game = this;
-        this.staticRigs = []; this.pendingPickups = []; await this.world.build(this.data, this.quality, () => {}, false, () => { this.interiors = buildInteriors(this.world, this); });
+        this.staticRigs = []; this.pendingPickups = []; await this.world.build(this.data, this.quality, () => {}, false, () => { this.interiors = buildInteriors(this.world, this); try { this.aab = buildAAB(this.world, this); } catch (e) { console.warn('AAB', e); } });
       }
     }
     setStatus('Spawning city life…'); await new Promise((r) => setTimeout(r, 0));
@@ -56,7 +56,7 @@ class Game {
     this.combat = new Combat(this); for (const [id, x, z] of this.pendingPickups) this.combat.addPickup(id, x, z);
     this.motos = new MotoFleet(this); this.minigames = new Minigames(this);
     this.grass = this.photo ? null : new Grass(this); this.clouds = new Clouds(this.scene);
-    this.hitfx = new HitFX(this.scene); this.artifacts = new Artifacts(this); this.circuit = new Circuit(this); this.guide = new GuideArrow(this.scene);
+    this.hitfx = new HitFX(this.scene); this.artifacts = new Artifacts(this); this.circuit = new Circuit(this); this.guide = new GuideArrow(this.scene); this.sky2 = new SkyExtras(this);
     const rex = this.chars[4]; rex.bike = new Bike(rex.rig.bike, rex.pos.x, rex.pos.z, yaw0); rex.bike.rider = rex; rex.bike.pos.y = rex.pos.y; DogModes.init(this, rex);
     this.racks.slots[0].x = at(8, -5)[0]; this.racks.slots[0].z = at(8, -5)[1]; this.racks.slots[0].yaw = yaw0 + 0.3; this.racks.refresh();
     this.activeIdx = 0; this.active = this.chars[0];
@@ -124,7 +124,7 @@ class Game {
       this.pendingTP = { x, z, t: 0 }; const ch = this.active; this.camRig.transitionTo(this.camera.position);
       const T = this.camRig.targetInfo(ch); this.tpY = T.y; this.moveActiveTo(x, z, T.y + 80); return;
     }
-    if (this.world.pointInBuilding(x, z)) { const r = this.world.roadAt(x, z, {}); if (r.edge) { const A = this.world.nodes[r.edge.a], B = this.world.nodes[r.edge.b], t = clamp(r.t, 0, 1); x = A.x + (B.x - A.x) * t; z = A.z + (B.z - A.z) * t; } }
+    if (this.world.solidAt(x, z)) { const r = this.world.roadAt(x, z, {}); if (r.edge) { const A = this.world.nodes[r.edge.a], B = this.world.nodes[r.edge.b], t = clamp(r.t, 0, 1); x = A.x + (B.x - A.x) * t; z = A.z + (B.z - A.z) * t; } }
     const ch = this.active, w = this.world, gy = w.groundAt(x, z, 1e4, 0);
     this.camRig.transitionTo(this.camera.position);
     if (ch.state === 'vehicle') { const c = ch.vehicle; c.x = x; c.z = z; c.y = terrainH(x, z) + 0.06; c.vx = c.vz = 0; if (w.pointInBuilding(x, z)) { const r = w.roadAt(x, z, {}); if (r.edge) { const A = w.nodes[r.edge.a]; c.x = A.x; c.z = A.z; c.y = terrainH(A.x, A.z); } } }
@@ -202,8 +202,10 @@ class Game {
       for (let s = 0; s < steps; s++) {
         const uiOpen = this.locker.open || this.help.open;
         for (const ch of this.chars) if (!(this.pendingTP && ch === this.active)) this.updateChar(ch, sdt, ch === this.active && !uiOpen ? Input : null);
-        if (s === 0) { if (this.locker.open || this.help.open) { Input.edge.clear(); Input.touch.edge.clear(); } this.combat.update(dt); this.minigames.update(dt); this.circuit.update(dt); this.artifacts.update(dt); this.hitfx.update(dt); Input.edge.clear(); Input.gpEdge.clear(); Input.touch.edge.clear(); }
+        if (s === 0) { if (this.locker.open || this.help.open) { Input.edge.clear(); Input.touch.edge.clear(); } this.combat.update(dt); this.minigames.update(dt); this.circuit.update(dt); this.sky2.update(dt); this.artifacts.update(dt); this.hitfx.update(dt); Input.edge.clear(); Input.gpEdge.clear(); Input.touch.edge.clear(); }
       }
+      for (const ch of this.chars) if (ch.anim) { const sl = this.combat.current(ch), gun = ch.armedGun; ch.anim.wpn = ch.armed && sl ? sl.id : null;
+        ch.anim.aimYaw = gun && ch === this.active ? this.camRig.yaw : ch.yaw; ch.anim.aimPitchW = gun && ch === this.active ? -(this.camRig.pitch - 0.25) : 0; }
       for (const ch of this.chars) if (ch.state !== 'vehicle' && ch.state !== 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
       for (const ch of this.chars) if (ch.state === 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
       for (const r of this.staticRigs) r.animate({ mode: 'idle', speed: 0 }, dt);

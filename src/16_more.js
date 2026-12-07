@@ -31,36 +31,52 @@ class HitFX {
 
 // ---------------- artifacts: 30 Dardanian / Illyrian finds hidden around the city ----------------
 const ARTIFACT_NAMES = ['Hyjnesha në Fron', 'Monedhë dardane', 'Amforë romake', 'Mozaik i Ulpianës', 'Shpatë ilire', 'Fibulë bronzi', 'Tegulë romake', 'Kupë ceramike', 'Maskë ari', 'Unazë argjendi',
-  'Llambë vaji', 'Kokë shtatoreje', 'Mbishkrim latin', 'Byzylyk ilir', 'Ikonë bizantine', 'Shtizë bronzi', 'Vazo pikture', 'Helmetë ilire', 'Medalion ari', 'Statujë e Dardanisë'];
+  'Llambë vaji', 'Kokë shtatoreje', 'Mbishkrim latin', 'Byzylyk ilir', 'Ikonë bizantine', 'Shtizë bronzi', 'Vazo pikture', 'Helmetë ilire', 'Medalion ari', 'Statujë e Dardanisë',
+  'Plis i bardhë', 'Çifteli e vjetër', 'Lahutë', 'Qilim i Rugovës', 'Xhubletë', 'Kamë e argjendtë', 'Filxhan osman', 'Ibrik bakri', 'Kandil xhamie', 'Dorëshkrim i vjetër',
+  'Monedhë e Gentit', 'Vulë Kastriotësh', 'Shqiponjë bronzi', 'Gur varri ilir', 'Kryq bizantin', 'Kambanë bronzi', 'Mozaik i Hyjneshës', 'Shufër ari', 'Kurorë mbretërore', 'Libri i Buzukut (kopje)',
+  'Radio e vjetër', 'Kamerë filmi', 'Biletë treni 1936', 'Pllakë Ulpiane', 'Enë neolitike', 'Rrokë guri', 'Fishek i vjetër', 'Gramafon', 'Orë xhepi', 'Telefon me disk'];
 class Artifacts {
   constructor(game) {
     this.g = game; this.list = []; this.found = new Set(); try { this.found = new Set(JSON.parse(localStorage.getItem('pow-artifacts') || '[]')); } catch (e) { /* ignore */ }
-    const w = game.world, R = mulberry32(1389), gold = new THREE.MeshStandardMaterial({ color: '#d4a017', metalness: 0.85, roughness: 0.25, emissive: '#5a3c00', emissiveIntensity: 0.4 });
+    const w = game.world, R = mulberry32(1389), gold = new THREE.MeshStandardMaterial({ color: '#d4a017', metalness: 0.85, roughness: 0.25, emissive: '#7a5200', emissiveIntensity: 0.7 });
     const stone = new THREE.MeshStandardMaterial({ color: '#b9b2a4', roughness: 0.9 }), clay = new THREE.MeshStandardMaterial({ color: '#b5653a', roughness: 0.8 });
     const shapes = [() => { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 14), clay); b.position.y = 0.21; g.add(b); const h = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), clay); h.position.y = 0.46; g.add(h); return g; }, // Goddess on the Throne silhouette
       () => { const g = new THREE.Group(); const v = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.12, 0.02], [0.18, 0.2], [0.1, 0.42], [0.06, 0.5], [0.09, 0.54]].map(([x, y]) => new THREE.Vector2(x, y)), 16), clay); g.add(v); return g; },
       () => { const g = new THREE.Group(); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 24), gold); c.rotation.x = Math.PI / 2; c.position.y = 0.25; g.add(c); return g; },
-      () => { const g = new THREE.Group(); const s = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.6, 0.02), gold); s.position.y = 0.35; g.add(s); const gd = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.04), gold); gd.position.y = 0.12; g.add(gd); return g; }];
+      () => { const g = new THREE.Group(); const s = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.6, 0.02), gold); s.position.y = 0.35; g.add(s); const gd = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.04), gold); gd.position.y = 0.12; g.add(gd); return g; },
+      () => { const g = new THREE.Group(); const p = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.14, 20), new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 1 })); p.position.y = 0.1; g.add(p); return g; }, // plis
+      () => { const g = new THREE.Group(), wd = new THREE.MeshStandardMaterial({ color: '#7b4a22', roughness: 0.5 }); const b = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), wd); b.scale.set(1, 1.4, 0.5); b.position.y = 0.15; g.add(b);
+        const n = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.5, 0.025), wd); n.position.y = 0.5; g.add(n); return g; }, // çifteli
+      () => { const g = new THREE.Group(); const h = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 10, 0, TAU, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#a06a2c', metalness: 0.8, roughness: 0.35 })); h.position.y = 0.05; g.add(h); return g; }, // helmet
+      () => { const g = new THREE.Group(); const t = new THREE.Mesh(new THREE.TorusKnotGeometry(0.1, 0.03, 48, 8), gold); t.position.y = 0.2; g.add(t); return g; }];
     const edges = w.edges.filter((e) => e.cls !== 'raceway');
-    for (let i = 0, t = 0; i < 30 && t < 3000 && edges.length; t++) {
-      const e = edges[(R() * edges.length) | 0], A = w.nodes[e.a]; const r = Math.hypot(A.x, A.z); if (r > 2600) continue;
-      const s = R() * e.len, side = R() < 0.5 ? 1 : -1, off = e.halfW + (e.sw || 0) + 1.5 + R() * 6, x = A.x + e.ux * s - e.uz * side * off, z = A.z + e.uz * s + e.ux * side * off;
-      if (w.pointInBuilding(x, z)) continue;
+    const spots = []; // a few hidden inside buildings you can enter
+    const inRoom = (o, lx, lz) => { const c = Math.cos(o.yaw), s = Math.sin(o.yaw); return [o.x + lx * c + lz * s, o.z - lx * s + lz * c]; };
+    for (const it of game.interiors || []) spots.push(inRoom({ x: it.x, z: it.z, yaw: it.group.rotation.y }, 5, -3));
+    if (game.aab) for (const [lx, lz] of [[-28, 14], [28, -16], [28, 15], [0, -15]]) spots.push(inRoom(game.aab, lx, lz));
+    let i = 0; const mk = (x, z, y0 = null) => {
       const grp = new THREE.Group(); const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.8, 16), stone); ped.position.y = 0.4; grp.add(ped);
       const art = shapes[i % shapes.length](); art.position.y = 0.8; grp.add(art);
-      const glow = new THREE.PointLight('#ffd36b', 4, 6, 2); glow.position.y = 1.3; grp.add(glow);
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 30, 6), new THREE.MeshBasicMaterial({ color: '#ffd36b', transparent: true, opacity: 0.25, toneMapped: false })); beam.position.y = 15; grp.add(beam);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 30, 6), new THREE.MeshBasicMaterial({ color: '#ffd36b', transparent: true, opacity: 0.25, toneMapped: false })); beam.position.y = 15; beam.visible = y0 === null; grp.add(beam);
       grp.traverse((o) => { if (o.isMesh) o.castShadow = true; }); game.scene.add(grp);
-      const id = 'a' + i; this.list.push({ id, name: ARTIFACT_NAMES[i % ARTIFACT_NAMES.length] + (i >= ARTIFACT_NAMES.length ? ' II' : ''), x, z, grp, art, found: this.found.has(id) }); i++;
+      const id = 'a' + i; this.list.push({ id, name: ARTIFACT_NAMES[i % ARTIFACT_NAMES.length] + (i >= ARTIFACT_NAMES.length ? ' II' : ''), x, z, y0, grp, art, found: this.found.has(id) }); i++; };
+    const T0 = 160 - spots.length;
+    for (let t = 0; i < T0 && t < 12000 && edges.length; t++) {
+      const e = edges[(R() * edges.length) | 0], A = w.nodes[e.a]; const r = Math.hypot(A.x, A.z); if (r > 4400) continue;
+      const s = R() * e.len, side = R() < 0.5 ? 1 : -1, off = e.halfW + (e.sw || 0) + 1.5 + R() * 6, x = A.x + e.ux * s - e.uz * side * off, z = A.z + e.uz * s + e.ux * side * off;
+      if (w.pointInBuilding(x, z) || Math.abs(w.groundAt(x, z, 1e4, 0) - terrainH(x, z)) > 0.4) continue;
+      if (this.list.some((o) => Math.abs(o.x - x) + Math.abs(o.z - z) < 60)) continue;
+      mk(x, z);
     }
+    for (const [x, z] of spots) mk(x, z, game.aab && Math.hypot(x - game.aab.x, z - game.aab.z) < 60 ? game.aab.base : terrainH(x, z));
     for (const a of this.list) a.grp.visible = !a.found;
   }
   update(dt) {
     const g = this.g, T = g.camRig.targetInfo(g.active), t = g.time;
     for (const a of this.list) {
       if (a.found) continue; const near = Math.abs(a.x - T.x) + Math.abs(a.z - T.z) < 350; a.grp.visible = near; if (!near) continue;
-      a.grp.position.set(a.x, terrainH(a.x, a.z), a.z); a.art.rotation.y = t * 1.2; a.art.position.y = 0.85 + Math.sin(t * 2 + a.x) * 0.06;
-      if (Math.hypot(a.x - T.x, a.z - T.z) < 1.6 && Math.abs(T.y - terrainH(a.x, a.z)) < 3) {
+      const gy = a.y0 ?? terrainH(a.x, a.z); a.grp.position.set(a.x, gy, a.z); a.art.rotation.y = t * 1.2; a.art.position.y = 0.85 + Math.sin(t * 2 + a.x) * 0.06;
+      if (Math.hypot(a.x - T.x, a.z - T.z) < 1.6 && Math.abs(T.y - gy) < 3) {
         a.found = true; a.grp.visible = false; this.found.add(a.id); try { localStorage.setItem('pow-artifacts', JSON.stringify([...this.found])); } catch (e) { /* ignore */ }
         g.combat.toast(`🏺 ${a.name} — ${this.found.size}/${this.list.length} artefakte`); g.audio.blip(1320, 0.2); setTimeout(() => g.audio.blip(1760, 0.25), 140);
       }
@@ -203,6 +219,7 @@ class Circuit {
     if (this.portalMesh) { const py = terrainH(this.portal.x, this.portal.z) + 2; this.portalMesh.position.set(this.portal.x, py, this.portal.z); this.portalMesh.rotation.y = t; this.portalSign.position.set(this.portal.x, py + 2.6, this.portal.z);
       if (!this.mode && Math.hypot(T.x - this.portal.x, T.z - this.portal.z) < 2.2 && !(this.cool > 0)) { this.cool = 6; this.start(ch.state === 'vehicle' || ch.state === 'bike' ? 'car' : 'foot'); } }
     this.cool = (this.cool || 0) - dt;
+    if (g.world.cranes) for (const [i, c] of g.world.cranes.entries()) c.rotation.y += dt * 0.04 * (i % 2 ? 1 : -1) * (0.6 + Math.sin(t * 0.05 + i) * 0.5);
     if (g.fountain) g.fountain.scale.y = 1 + Math.sin(t * 6) * 0.08;
     if (g.flags) for (const f of g.flags) { const pa = f.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { const x = pa.getX(i) + 1.2; pa.setZ(i, Math.sin(t * 5 + x * 2.2) * 0.12 * x); } pa.needsUpdate = true; }
     if (!this.mode) return;
