@@ -52,7 +52,8 @@ class TouchControls {
     L('tb-jet', ch.jet && ch.jet.on ? 'JET<br>OFF' : 'JET', human && ch.state !== 'vehicle'); L('tb-weapon', 'WEAPON', ch.inv.length > 0); L('tb-mini', 'HUNT', ch.type === 'cat');
     L('tb-attack', armed ? WEAPONS[armed.id].icon + '<br>FIRE' : 'PUNCH', !!armed || human);
     if (ch.state === 'vehicle') { L('tb-jump', 'DRIFT'); L('tb-crouch', '', false); L('tb-sprint', '', false); L('tb-horn', 'HORN'); L('tb-interact', 'EXIT'); }
-    else if (ch.state === 'bike' || ch.type === 'dogbike') { L('tb-jump', 'HOP'); L('tb-crouch', '', false); L('tb-sprint', 'FAST'); L('tb-horn', 'BELL'); L('tb-interact', 'EXIT', ch.state === 'bike'); }
+    else if (ch.type === 'dogbike' && ch.dogMode !== 'bike') { L('tb-jump', ch.dogMode === 'skate' ? 'OLLIE' : 'JUMP'); L('tb-crouch', '', false); L('tb-sprint', 'FAST'); L('tb-horn', 'WOOF'); L('tb-interact', ch.dogMode === 'skate' ? 'E<br>ZBRIT' : 'E<br>HIP'); }
+    else if (ch.state === 'bike' || ch.type === 'dogbike') { L('tb-jump', 'HOP'); L('tb-crouch', '', false); L('tb-sprint', 'FAST'); L('tb-horn', 'BELL'); L('tb-interact', ch.type === 'dogbike' ? 'E<br>ZBRIT' : 'EXIT'); }
     else if (ch.type === 'pelican') { const air = ch.state === 'air'; L('tb-jump', air ? 'FLAP<br>UP' : 'TAKE<br>OFF'); L('tb-crouch', 'LAND', air); L('tb-sprint', 'DIVE', air); L('tb-horn', '', false); L('tb-interact', '', false); }
     else if (ch.type === 'cat') { L('tb-jump', 'LEAP'); L('tb-crouch', 'SNEAK'); L('tb-sprint', 'RUN'); L('tb-horn', 'MEOW'); L('tb-interact', '', false); }
     else if (ch.type === 'penguin') { L('tb-jump', 'HOP'); L('tb-crouch', 'SLIDE'); L('tb-sprint', 'RUN'); L('tb-horn', '', false); L('tb-interact', '', false); }

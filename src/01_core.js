@@ -86,7 +86,7 @@ const setTerrainFn = (fn) => { terrainH = fn; };
 const BINDINGS = {
   fwd: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'],
   camL: ['ArrowLeft'], camR: ['ArrowRight'], camU: ['ArrowUp'], camD: ['ArrowDown'],
-  attack: ['KeyF'], nextWeapon: ['KeyX'], drop: ['KeyG'], jetpack: ['KeyJ'], minigame: ['KeyB'],
+  attack: ['KeyF'], nextWeapon: ['KeyX'], drop: ['KeyG'], jetpack: ['KeyJ'], minigame: ['KeyB'], locker: ['KeyL'], confirm: ['Enter', 'NumpadEnter'],
   jump: ['Space'], sprint: ['ShiftLeft', 'ShiftRight'], crouch: ['KeyC', 'ControlLeft'], interact: ['KeyE'],
   punch: ['KeyF'], horn: ['KeyQ'], map: ['KeyM'], help: ['KeyH'], next: ['Tab'], pause: ['KeyP'],
   c1: ['Digit1'], c2: ['Digit2'], c3: ['Digit3'], c4: ['Digit4'], c5: ['Digit5'], c6: ['Digit6'],

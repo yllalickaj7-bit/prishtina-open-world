@@ -56,11 +56,11 @@ class Game {
     this.combat = new Combat(this); for (const [id, x, z] of this.pendingPickups) this.combat.addPickup(id, x, z);
     this.motos = new MotoFleet(this); this.minigames = new Minigames(this);
     this.grass = this.photo ? null : new Grass(this); this.clouds = new Clouds(this.scene);
-    const rex = this.chars[4]; rex.bike = new Bike(rex.rig.bike, rex.pos.x, rex.pos.z, yaw0); rex.bike.rider = rex; rex.bike.pos.y = rex.pos.y;
+    const rex = this.chars[4]; rex.bike = new Bike(rex.rig.bike, rex.pos.x, rex.pos.z, yaw0); rex.bike.rider = rex; rex.bike.pos.y = rex.pos.y; DogModes.init(this, rex);
     this.racks.slots[0].x = at(8, -5)[0]; this.racks.slots[0].z = at(8, -5)[1]; this.racks.slots[0].yaw = yaw0 + 0.3; this.racks.refresh();
     this.activeIdx = 0; this.active = this.chars[0];
     this.camRig = new CameraRig(this.camera, this.world); this.camRig.yaw = yaw0;
-    this.hud = new HUD(this); this.hud.setActive(0);
+    this.hud = new HUD(this); this.hud.setActive(0); this.help = new HelpUI(); this.locker = new LockerUI(this);
     this.ctx = { world: this.world, game: this, particles: this.env.particles, audio: this.audio, peds: this.peds, chars: this.chars, active: this.active, camYaw: 0, camPitch: 0, time: 0, playerCar: null };
     this.carInput = { thr: 0, brk: 0, steer: 0, hand: false };
     this.timer = THREE.Timer ? new THREE.Timer() : null; if (this.timer && this.timer.connect) this.timer.connect(document);
@@ -141,7 +141,7 @@ class Game {
   // ---------- per-character update ----------
   updateChar(ch, dt, input) {
     const ctx = this.ctx; const slot = this.combat ? this.combat.current(ch) : null;
-    ch.armed = !!slot; ch.armedGun = !!slot && WEAPONS[slot.id].kind === 'gun' && ch === this.active;
+    ch.armed = !!slot && (ch.type !== 'cat' || ch.aimT > 0); ch.armedGun = !!slot && WEAPONS[slot.id].kind === 'gun' && ch === this.active && (ch.type !== 'cat' || ch.aimT > 0);
     if (ch.hp <= 0) { if (ch.state !== 'vehicle' && ch.rig.animate) { ch.anim = { mode: 'down', speed: 0 }; ch.syncRig && ch.syncRig(); } return; }
     if (ch.state === 'vehicle' || ch.state === 'bike') { if (ch.hintT > 0) ch.hintT -= dt; else ch.hint = ''; }
     if (ch.state === 'vehicle') {
@@ -164,6 +164,7 @@ class Game {
     }
     if (ch.type === 'pelican') return updatePelican(ch, dt, input, ctx);
     if (ch.type === 'dogbike') {
+      if (DogModes.update(this, ch, dt, input)) return;
       const b = ch.bike; updateBike(b, dt, input, ctx, { vmax: 9.5, hardVmax: 13.5, onCrash: () => this.shake(0.5) });
       poseBike(b); ch.pos.x = b.pos.x; ch.pos.y = b.pos.y; ch.pos.z = b.pos.z; ch.yaw = b.yaw; ch.vel.x = Math.sin(b.yaw) * b.v; ch.vel.z = Math.cos(b.yaw) * b.v;
       ch.rig.crankA = b.crankA; ch.rig.wheelA = b.wheelA; ch.anim = { speed: Math.abs(b.v), steer: b.steer, lean: b.lean };
@@ -178,9 +179,10 @@ class Game {
     dt = Math.min(dt, 0.05); this.fps = damp(this.fps, 1 / Math.max(dt, 1e-3), 3, dt);
     Input.poll(this.time);
     // global actions
-    if (Input.pressed('help')) $('help').style.display = $('help').style.display === 'block' ? 'none' : 'block';
+    if (Input.pressed('help')) this.help.toggle();
+    this.locker.update();
     if (Input.pressed('map')) this.hud.openBig(!this.hud.bigOpen);
-    if (Input.pressed('esc')) { this.hud.openBig(false); $('help').style.display = 'none'; }
+    if (Input.pressed('esc')) { this.hud.openBig(false); this.help.toggle(false); }
     if (Input.pressed('pause')) this.paused = !this.paused;
     if (Input.pressed('time')) this.env.timeLapse = !this.env.timeLapse;
     if (Input.pressed('hourUp')) this.env.hour += 1; if (Input.pressed('hourDown')) this.env.hour -= 1;
@@ -197,8 +199,9 @@ class Game {
         else { this.active.hint = 'Loading Google Earth here…'; if (P.t > 25) this.pendingTP = null; } }
       if (this.photo) { this.rackT = (this.rackT || 0) - dt; if (this.rackT <= 0) { this.rackT = 2; this.racks.refresh(); } }
       for (let s = 0; s < steps; s++) {
-        for (const ch of this.chars) if (!(this.pendingTP && ch === this.active)) this.updateChar(ch, sdt, ch === this.active ? Input : null);
-        if (s === 0) { this.combat.update(sdt); this.minigames.update(sdt); Input.edge.clear(); Input.gpEdge.clear(); Input.touch.edge.clear(); }
+        const uiOpen = this.locker.open || this.help.open;
+        for (const ch of this.chars) if (!(this.pendingTP && ch === this.active)) this.updateChar(ch, sdt, ch === this.active && !uiOpen ? Input : null);
+        if (s === 0) { if (this.locker.open || this.help.open) { Input.edge.clear(); Input.touch.edge.clear(); } this.combat.update(sdt); this.minigames.update(sdt); Input.edge.clear(); Input.gpEdge.clear(); Input.touch.edge.clear(); }
       }
       for (const ch of this.chars) if (ch.state !== 'vehicle' && ch.state !== 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
       for (const ch of this.chars) if (ch.state === 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
@@ -234,7 +237,7 @@ class Game {
   let fileData = null;
   const btn = $('btn-play');
   btn.disabled = false; btn.textContent = 'Play'; setStatus(IS_TOUCH ? 'Ready. Mobile controls enabled — play in landscape.' : 'Ready.');
-  $('btn-help').onclick = () => { $('help').style.display = $('help').style.display === 'block' ? 'none' : 'block'; };
+  const preHelp = new HelpUI();
   $('osm-file').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return; setStatus(`Reading ${f.name} (${(f.size / 1e6).toFixed(1)} MB)…`);
     try { fileData = JSON.parse(await f.text()); setStatus(`OSM file loaded (${fileData.elements.length} elements). Press Play.`); } catch (err) { fileData = null; setStatus('Could not use that file: ' + err.message); }

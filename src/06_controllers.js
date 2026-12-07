@@ -28,7 +28,7 @@ function camWish(mv, camYaw) { // camera-relative wish direction
 
 // ---------------- bipeds & cat (shared ground locomotion) ----------------
 function updateFooted(ch, dt, input, ctx, P) {
-  const w = ctx.world, isCat = ch.type === 'cat', isPeng = ch.type === 'penguin', canWeapon = isCat || isPeng;
+  const w = ctx.world, isCat = ch.type === 'cat', isPeng = ch.type === 'penguin', canWeapon = isCat || isPeng || ch.type === 'dogbike';
   ch.t += dt; ch.stateT += dt; ch.hint = '';
   let wish = [0, 0], mag = 0, sprint = false, crouch = false;
   if (input) {

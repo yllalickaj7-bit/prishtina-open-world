@@ -37,9 +37,9 @@ class Net {
   // ---- outgoing ----
   snapshot() {
     const g = this.g, ch = g.active, T = g.camRig.targetInfo(ch), slot = g.combat.current(ch);
-    const veh = ch.state === 'vehicle' ? ch.vehicle : null, bike = ch.state === 'bike' || ch.type === 'dogbike' ? ch.bike : null;
+    const veh = ch.state === 'vehicle' ? ch.vehicle : null, bike = ch.state === 'bike' || (ch.type === 'dogbike' && ch.dogMode === 'bike') ? ch.bike : ch.type === 'dogbike' && ch.dogMode === 'skate' ? ch.skate : null;
     return { n: this.name, t: ch.type, cn: ch.name, p: [+T.x.toFixed(2), +T.y.toFixed(2), +T.z.toFixed(2)], y: +(veh ? veh.yaw : bike ? bike.yaw : ch.yaw).toFixed(3),
-      a: (ch.anim && ch.anim.mode) || 'idle', s: +(T.speed || 0).toFixed(2), st: ch.state, w: slot ? slot.id : '', hp: Math.round(ch.hp), m: bike && bike.motor ? 1 : 0,
+      dm: ch.dogMode || '', a: (ch.anim && ch.anim.mode) || 'idle', s: +(T.speed || 0).toFixed(2), st: ch.state, w: slot ? slot.id : '', hp: Math.round(ch.hp), m: bike && bike.motor ? 1 : 0,
       pi: ch.type === 'pelican' && ch.fly ? +ch.fly.pitch.toFixed(2) : 0, bk: ch.type === 'pelican' && ch.fly ? +ch.fly.bank.toFixed(2) : 0, ln: bike ? +bike.lean.toFixed(2) : 0 };
   }
   sendShot(from, dir) { this.send('shot', { f: [from.x, from.y, from.z].map((v) => +v.toFixed(2)), d: [dir.x, dir.y, dir.z].map((v) => +v.toFixed(3)) }); }
@@ -59,7 +59,7 @@ class Net {
   applyState(d) {
     let r = this.remotes.get(d.id);
     if (!r || r.type !== d.t) { if (r) this.drop(d.id); r = this.makeRemote(d); this.remotes.set(d.id, r); }
-    r.target.set(d.p[0], d.p[1], d.p[2]); r.yaw = d.y; r.anim = d.a; r.speed = d.s; r.state = d.st; r.hp = d.hp; r.seen = performance.now(); r.w = d.w; r.pi = d.pi; r.bk = d.bk; r.ln = d.ln; r.m = d.m;
+    r.target.set(d.p[0], d.p[1], d.p[2]); r.yaw = d.y; r.anim = d.a; r.speed = d.s; r.state = d.st; r.hp = d.hp; r.seen = performance.now(); r.w = d.w; r.pi = d.pi; r.bk = d.bk; r.ln = d.ln; r.m = d.m; r.dm = d.dm;
     if (r.name !== d.n) { r.name = d.n; r.root.remove(r.tag); r.tag = nameTag(`${d.n} · ${d.cn}`); r.tag.position.y = 2.3; r.root.add(r.tag); }
   }
   makeRemote(d) {
@@ -88,6 +88,8 @@ class Net {
       else if (r.bikeM) r.bikeM.root.visible = false;
       const st = r.hp <= 0 ? { mode: 'down' } : r.type === 'dogbike' ? { speed: r.speed, steer: 0, lean: r.ln } : { mode: onBike ? 'ride' : r.anim, speed: r.speed, motor: !!r.m, crank: now * 0.005 * r.speed };
       if (r.type === 'pelican') { r.rig.root.rotation.x = -(r.pi || 0); r.rig.root.rotation.z = -(r.bk || 0); }
+      if (r.type === 'dogbike') { const foot = r.dm && r.dm !== 'bike'; if (foot && !r.dog) { r.dog = makeDog(); r.root.add(r.dog.root); r.skateM = makeSkate(); r.root.add(r.skateM.root); }
+        r.rig.root.visible = !foot; if (r.dog) { r.dog.root.visible = foot; r.skateM.root.visible = r.dm === 'skate'; r.dog.root.position.y = r.dm === 'skate' ? 0.13 : 0; if (foot) r.dog.animate({ mode: r.dm === 'skate' ? 'skate' : r.anim, speed: r.speed }, dt); } }
       if (r.rig.animate) r.rig.animate(st, dt);
       if (r.w) { if (!r.wm || r.wm.userData.id !== r.w) { if (r.wm) this.g.scene.remove(r.wm); r.wm = makeWeaponMesh(r.w); r.wm.userData.id = r.w; this.g.scene.add(r.wm); }
         r.wm.visible = !inCar; const p = r.rig.handPos ? r.rig.handPos(new THREE.Vector3()) : r.pos.clone().add(new THREE.Vector3(0, 1.1, 0)); r.wm.position.copy(p); r.wm.rotation.set(0, r.curYaw, 0); }

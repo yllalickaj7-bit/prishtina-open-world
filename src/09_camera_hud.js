@@ -11,6 +11,8 @@ const CAM_CFG = {
   pelicanAir: { dist: 7.5, pivot: 0.7, lag: 5, auto: true, fov: 68 },
   dogbike: { dist: 4.0, pivot: 1.25, lag: 8, auto: true, fov: 64 },
   penguin: { dist: 2.8, pivot: 0.6, lag: 14, auto: false, fov: 64 },
+  dog: { dist: 3.0, pivot: 0.75, lag: 15, auto: false, fov: 64 },
+  skate: { dist: 3.4, pivot: 0.9, lag: 10, auto: true, fov: 64 },
   bike: { dist: 4.6, pivot: 1.55, lag: 8, auto: true, fov: 64 },
   car: { dist: 7.6, pivot: 1.7, lag: 6, auto: true, fov: 64 },
 };
@@ -22,6 +24,7 @@ class CameraRig {
   }
   cfgFor(ch) {
     if (ch.state === 'vehicle') return CAM_CFG.car; if (ch.state === 'bike') return CAM_CFG.bike;
+    if (ch.type === 'dogbike' && ch.dogMode && ch.dogMode !== 'bike') return ch.dogMode === 'skate' ? CAM_CFG.skate : CAM_CFG.dog;
     if (ch.type === 'pelican') return ch.state === 'air' ? CAM_CFG.pelicanAir : CAM_CFG.pelicanGround;
     return CAM_CFG[ch.type];
   }
@@ -29,7 +32,8 @@ class CameraRig {
     let x = ch.pos.x, y = ch.pos.y, z = ch.pos.z, heading = ch.yaw, speed = ch.speedH;
     if (ch.state === 'vehicle') { const c = ch.vehicle; x = c.x; y = c.y; z = c.z; heading = Math.atan2(c.vx, c.vz); speed = Math.hypot(c.vx, c.vz); if (speed < 2) heading = c.yaw; if (c.speed < -1) heading = c.yaw; }
     else if (ch.state === 'bike') { const b = ch.bike; x = b.pos.x; y = b.pos.y; z = b.pos.z; heading = b.yaw; speed = Math.abs(b.v); }
-    else if (ch.type === 'dogbike') { heading = ch.bike.yaw; speed = Math.abs(ch.bike.v); }
+    else if (ch.type === 'dogbike' && (!ch.dogMode || ch.dogMode === 'bike')) { heading = ch.bike.yaw; speed = Math.abs(ch.bike.v); }
+    else if (ch.type === 'dogbike' && ch.dogMode === 'skate') { heading = ch.skate.yaw; speed = Math.abs(ch.skate.v); }
     else if (ch.type === 'pelican' && ch.state === 'air') speed = ch.fly.speed;
     return { x, y, z, heading, speed };
   }
@@ -90,6 +94,7 @@ class HUD {
   }
   setActive(i) { this.g.chars.forEach((c, k) => $('slot' + k).classList.toggle('on', k === i)); }
   update(dt) {
+    if (this.g.combat.hurtFlash > 0) this.g.combat.hurtFlash -= dt; $('hurt').style.opacity = Math.max(0, this.g.combat.hurtFlash || 0) * 2 + (this.g.active.hp < 30 && this.g.active.hp > 0 ? 0.35 : 0);
     this.t -= dt; this.drawMinimap(); if (this.bigOpen) this.drawBig(); if (this.g.combat.toastT > 0) this.g.combat.toastT -= dt;
     if (this.t > 0) return; this.t = 0.12;
     const g = this.g, ch = g.active, T = g.camRig.targetInfo(ch), w = g.world;
@@ -103,7 +108,7 @@ class HUD {
     let mode = 'on foot', extra = '';
     if (ch.state === 'vehicle') { mode = 'driving'; extra = `Car ${Math.round(ch.vehicle.health)}%` + (ch.vehicle.health <= 0 ? ' · WRECKED (E to exit)' : ''); }
     else if (ch.state === 'bike') mode = 'cycling';
-    else if (ch.type === 'dogbike') { mode = 'Rex is pedalling'; if (ch.bike.crashT > 0) extra = 'Woof! Wipe-out'; }
+    else if (ch.type === 'dogbike') { mode = ch.dogMode === 'skate' ? 'skateboard 🛹' : ch.dogMode === 'foot' ? 'në këmbë' : 'pedalon 🚲'; if (ch.bike.crashT > 0) extra = 'Woof! Wipe-out'; }
     else if (ch.type === 'pelican') { mode = ch.state === 'air' ? 'flying' : 'waddling'; extra = ch.state === 'air' ? `Alt ${Math.round(ch.pos.y - w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y, 0.6, true))} m AGL` : (IS_TOUCH ? 'Tap TAKE OFF' : 'Space to take off'); }
     else if (ch.type === 'cat') { mode = ch.stealth ? 'stealth' : 'prowling'; if (ch.charge > 0) extra = `Leap ${Math.round(ch.charge / 0.6 * 100)}%`; }
     else if (ch.state === 'climb') mode = 'climbing';
@@ -112,9 +117,12 @@ class HUD {
     if (g.net) extra += (extra ? ' · ' : '') + `🌐 ${g.net.status === 'online' ? g.net.remotes.size + 1 + ' online' : g.net.status}`;
     this.el['h-mode'].textContent = 'km/h · ' + mode; this.el['h-extra'].textContent = extra;
     const cb = g.combat, slot = cb.current(ch), def = slot ? WEAPONS[slot.id] : null;
-    $('w-hp').firstChild.style.width = Math.max(0, ch.hp) + '%';
+    document.body.classList.toggle('veh', ch.state === 'vehicle' || ch.state === 'bike' || (ch.type === 'dogbike' && ch.dogMode !== 'foot') || (ch.type === 'pelican' && ch.state === 'air'));
+    document.body.classList.toggle('armor', (ch.armor || 0) > 0);
+    $('w-hp').firstChild.style.width = Math.max(0, ch.hp) + '%'; $('w-hpn').textContent = Math.ceil(Math.max(0, ch.hp)); $('w-ar').firstChild.style.width = (ch.armor || 0) + '%'; $('w-arn').textContent = Math.round(ch.armor || 0);
+    $('w-slots').innerHTML = ch.inv.map((s, i) => `<span class="${i === ch.cur ? 'on' : ''}">${WEAPONS[s.id].icon}</span>`).join('');
     $('w-name').textContent = ch.hp <= 0 ? '☠ Respawning…' : def ? `${def.icon} ${def.name}` : (ch.type === 'cat' && ch.inv.length ? '🔒 In the locker (X)' : '👊 Unarmed');
-    $('w-sub').textContent = def && def.kind === 'gun' ? (ch.reloadT > 0 ? 'Reloading…' : `${slot.ammo} / ${def.mag}`) : ch.inv.length ? `${ch.inv.length} item(s) · X switch · G drop` : 'Walk over glowing weapons to pick them up';
+    $('w-sub').textContent = def && def.kind === 'gun' ? (ch.reloadT > 0 ? 'Reloading…' : `${slot.ammo} / ${def.mag}`) : ch.inv.length ? `${ch.inv.length} armë · L dollapi · X tjetra · G lësho` : 'Kalo sipër armëve që shkëlqejnë për t\'i marrë';
     $('crosshair').style.display = def && def.kind === 'gun' && !IS_TOUCH ? 'block' : 'none';
     if (cb.toastT > 0) { $('toast').style.display = 'block'; $('toast').textContent = cb.lastToast; } else $('toast').style.display = 'none';
     cb.feed = cb.feed.filter((f) => (f.life -= 0.12) > 0); $('feed').innerHTML = cb.feed.map((f) => `<div>${f.t.replace(/[<>&]/g, '')}</div>`).join('');

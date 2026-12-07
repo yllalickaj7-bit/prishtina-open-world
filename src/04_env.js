@@ -54,13 +54,15 @@ class Environment {
   cycleWeather() { this.weatherIdx = (this.weatherIdx + 1) % WEATHERS.length; return WEATHERS[this.weatherIdx].name; }
   get weatherName() { return WEATHERS[this.weatherIdx].name; }
   update(dt, focus, cam, world, t) {
-    if (this.timeLapse) this.hour += dt * 0.5; else this.hour += dt * this.timeScale / 3600;
+    // day 06:00–20:00 lasts 20 real minutes, night 20:00–06:00 lasts 3 real minutes
+    const isDay = this.hour >= 6 && this.hour < 20; this.hour += dt * (this.timeLapse ? 0.5 : isDay ? 14 / 1200 : 10 / 180);
     this.hour = ((this.hour % 24) + 24) % 24;
     const tw = WEATHERS[this.weatherIdx];
     for (const k of ['sun', 'turb', 'fogNear', 'fogFar', 'rain']) this.w[k] = damp(this.w[k], tw[k], 0.6, dt);
     this.w.wet = damp(this.w.wet, tw.wet, tw.wet > this.w.wet ? 0.25 : 0.05, dt);
     // sun path for ~42.7°N (simplified)
-    const ang = (this.hour - 6) / 12 * Math.PI, e = Math.asin(clamp(Math.sin(ang) * 0.86, -1, 1)), phi = (this.hour - 12) / 12 * Math.PI;
+    const hh = this.hour, ang = hh >= 6 && hh < 20 ? (hh - 6) / 14 * Math.PI : Math.PI + (((hh - 20) % 24 + 24) % 24) / 10 * Math.PI;
+    const e = Math.asin(clamp(Math.sin(ang) * 0.86, -1, 1)), phi = ang - Math.PI / 2;
     this.sunDir.set(-Math.sin(phi) * Math.cos(e), Math.sin(e), Math.cos(phi) * Math.cos(e) * 0.85 + 0.15).normalize();
     const night = smooth(0.06, -0.14, this.sunDir.y), dusk = smooth(0.35, 0.02, this.sunDir.y) * (1 - night);
     this.night = night;
@@ -78,7 +80,7 @@ class Environment {
     const dir = night > 0.5 ? (this._moon ||= new THREE.Vector3()).set(-this.sunDir.x, Math.max(0.35, -this.sunDir.y), -this.sunDir.z).normalize() : this.sunDir;
     this.sun.position.set(focus.x + dir.x * 400, focus.y + dir.y * 400, focus.z + dir.z * 400);
     this.sun.target.position.set(focus.x, focus.y, focus.z); this.sun.target.updateMatrixWorld();
-    this.hemi.intensity = (0.18 + 0.5 * day) * (0.65 + 0.35 * this.w.sun) + this.flash * 2.5 + night * 0.12;
+    this.hemi.intensity = (0.18 + 0.5 * day) * (0.65 + 0.35 * this.w.sun) + this.flash * 2.5 + night * 0.35;
     this.hemi.color.setHSL(0.58, 0.5, 0.55 + 0.25 * day);
     // fog & exposure
     const fc = this._c.copy(this.fogDay).lerp(this.fogDusk, dusk * 0.7).lerp(this.fogRain, this.w.rain * 0.7 + (1 - this.w.sun) * 0.2).lerp(this.fogNight, night * 0.92);

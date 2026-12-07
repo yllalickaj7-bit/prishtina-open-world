@@ -56,11 +56,33 @@
   #crosshair { position: fixed; left: 50%; top: 46%; width: 22px; height: 22px; margin: -11px; pointer-events: none; display: none; z-index: 4;
     background: radial-gradient(circle, #fff 0 2px, transparent 3px), linear-gradient(#fff,#fff) 50% 0/2px 7px no-repeat, linear-gradient(#fff,#fff) 50% 100%/2px 7px no-repeat, linear-gradient(#fff,#fff) 0 50%/7px 2px no-repeat, linear-gradient(#fff,#fff) 100% 50%/7px 2px no-repeat; filter: drop-shadow(0 0 2px #000); }
   #wpanel { bottom: 14px; right: 14px; min-width: 190px; }
-  #w-hp { height: 8px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; margin-bottom: 6px; } #w-hp i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg,#e63946,#2ecc71); }
+  .bar { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; } .bar span { width: 16px; text-align: center; } .bar b { width: 30px; text-align: right; font-variant-numeric: tabular-nums; }
+  #w-hp, #w-ar { flex: 1; height: 10px; background: rgba(255,255,255,.12); border-radius: 5px; overflow: hidden; }
+  #w-hp i, #w-ar i { display: block; height: 100%; width: 100%; transition: width .2s; } #w-hp i { background: linear-gradient(90deg,#e63946,#2ecc71); } #w-ar i { background: linear-gradient(90deg,#4361ee,#4cc9f0); width: 0; }
+  #w-slots { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; } #w-slots span { padding: 2px 5px; border-radius: 6px; background: rgba(255,255,255,.08); font-size: 14px; } #w-slots span.on { background: rgba(255,207,74,.35); outline: 1px solid var(--acc); }
+  .hudbtn { position: fixed; z-index: 5; font: 700 13px system-ui; color: #fff; background: var(--glass); border: 1px solid var(--line); border-radius: 18px; padding: 7px 12px; cursor: pointer; display: none; }
+  body.playing .hudbtn { display: block; }
+  #btn-cmds { top: 12px; left: 50%; transform: translateX(-60%); } #btn-locker { top: 12px; left: 50%; transform: translateX(45%); }
+  body.touch #btn-cmds { top: auto; bottom: calc(190px + env(safe-area-inset-bottom)); left: calc(12px + env(safe-area-inset-left)); transform: none; padding: 6px 10px; }
+  body.touch #btn-locker { top: auto; bottom: calc(190px + env(safe-area-inset-bottom)); left: calc(128px + env(safe-area-inset-left)); transform: none; padding: 6px 10px; }
+  #locker { position: fixed; inset: 0; z-index: 8; display: none; background: radial-gradient(circle at 50% 50%, rgba(10,14,20,.55), rgba(5,7,10,.85)); touch-action: none; }
+  #lk-ring { position: absolute; left: 50%; top: 52%; width: 0; height: 0; transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+  .lk-slot { position: absolute; width: 96px; height: 96px; margin: -48px; border-radius: 18px; background: rgba(28,36,48,.92); border: 2px solid rgba(255,255,255,.18); color: #fff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; font: 700 11px system-ui; text-align: center; cursor: pointer; transition: transform .35s, border-color .2s; }
+  .lk-slot .ic { font-size: 34px; line-height: 40px; } .lk-slot.sel { border-color: var(--acc); box-shadow: 0 0 24px rgba(255,207,74,.45); }
+  .lk-title { position: absolute; top: 9%; width: 100%; text-align: center; font: 800 22px system-ui; color: #fff; }
+  .lk-hint { position: absolute; bottom: 8%; width: 100%; text-align: center; color: var(--mut); font-size: 13px; padding: 0 20px; }
+  #hurt { position: fixed; inset: 0; pointer-events: none; z-index: 3; opacity: 0; background: radial-gradient(circle, transparent 55%, rgba(200,0,0,.55)); }
+  #help { z-index: 9; } #help .tabs { display: flex; gap: 6px; margin: 4px 0 10px; } #help .tabs button { padding: 6px 14px; } #help .tabs button.on { background: var(--acc); color: #111; border-color: transparent; }
+  #help .x { position: absolute; top: 10px; right: 12px; padding: 4px 10px; }
   #w-name { font-weight: 800; font-size: 15px; } #w-sub { color: var(--mut); font-size: 12px; }
   #toast { top: 64px; left: 50%; transform: translateX(-50%); display: none; font-weight: 700; z-index: 4; }
   #feed { position: fixed; top: 150px; right: 12px; text-align: right; font: 600 13px system-ui; color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; z-index: 4; }
-  body.touch #wpanel { bottom: auto; top: calc(130px + env(safe-area-inset-top)); right: auto; left: calc(6px + env(safe-area-inset-left)); min-width: 150px; padding: 5px 8px; }
+  body.touch #wpanel { bottom: auto; top: calc(58px + env(safe-area-inset-top)); right: auto; left: calc(6px + env(safe-area-inset-left)); min-width: 170px; max-width: 46vw; padding: 4px 8px; }
+  body.touch #w-sub, body.touch #w-slots { display: none; } body.touch #w-name { font-size: 12px; } body.touch .bar { margin-bottom: 2px; } body.touch #w-arrow { display: none; } body.touch.armor #w-arrow { display: flex; }
+  body.touch .hudbtn { display: none !important; }
+  body.touch #hud-tr { display: none; } body.touch.veh #hud-tr { display: block; top: calc(124px + env(safe-area-inset-top)); }
+  body.touch #hud-tl .sub:not(#h-clock) { display: none; }
   body.touch #feed { top: 180px; }
   #attrib { position: fixed; bottom: 2px; right: 220px; font-size: 10px; color: rgba(255,255,255,.45); pointer-events: none; }
 
@@ -131,50 +153,29 @@
 <div id="chars" class="panel"></div>
 <div id="minimap-wrap" class="panel"><canvas id="minimap" width="200" height="200"></canvas></div>
 <div id="hint" class="panel"></div>
-<div id="wpanel" class="panel"><div id="w-hp"><i></i></div><div id="w-name">👊 Unarmed</div><div id="w-sub"></div></div>
+<div id="wpanel" class="panel">
+  <div class="bar"><span>❤</span><div id="w-hp"><i></i></div><b id="w-hpn">100</b></div>
+  <div class="bar" id="w-arrow"><span>🛡</span><div id="w-ar"><i></i></div><b id="w-arn">0</b></div>
+  <div id="w-name">👊 Unarmed</div><div id="w-sub"></div><div id="w-slots"></div>
+</div>
+<button id="btn-cmds" class="hudbtn">❓ Komandat</button>
+<button id="btn-locker" class="hudbtn">🔒 Dollapi (L)</button>
+<div id="locker"><div class="lk-title" id="lk-title">Dollapi i armëve</div><div id="lk-ring"></div><div class="lk-hint" id="lk-hint"></div></div>
+<div id="hurt"></div>
 <div id="toast" class="panel"></div>
 <div id="feed"></div>
 <div id="perf" class="panel"></div>
 <div id="attrib">Map data © OpenStreetMap contributors (ODbL)</div>
 <div id="bigmap"><div class="cap">Click anywhere to travel there with the active character · M / Esc to close</div><canvas id="bigmap-c"></canvas></div>
 
-<div id="help" class="panel">
-  <h2 style="margin:0 0 6px">Controls</h2>
-  <h3>General</h3>
-  <table>
-    <tr><td>1–6 / Tab</td><td>Switch character: Yll, Teuta Selimi, Stitch (cat), Blerjon (pelican), Maxi (dog on a bike), Pingo (penguin — hold C to belly-slide)</td></tr>
-    <tr><td>Arrows / mouse</td><td>Turn the camera (just move the mouse, or click to lock it) · F or left click: attack / shoot · X: next weapon (Stitch keeps them in her locker) · G: drop</td></tr>
-    <tr><td>J</td><td>Jetpack (Yll / Teuta) — hold Space to fly · B: Stitch's pigeon hunt · drive or walk into the yellow beam to start the street race</td></tr>
-    <tr><td>Wheel</td><td>Zoom</td></tr>
-    <tr><td>M</td><td>City map (click to fast-travel) · H: this help · P: pause</td></tr>
-    <tr><td>T / [ ]</td><td>Time-lapse toggle / shift hour ±1 · R: cycle weather</td></tr>
-    <tr><td>Gamepad</td><td>L-stick move · R-stick camera · A jump/flap · B roll/crouch/flare · X punch/handbrake · Y enter/exit · RT/LT throttle/brake · LB/RB switch</td></tr>
-  </table>
-  <h3>Yll / Teuta Selimi</h3>
-  <table>
-    <tr><td>WASD</td><td>Move · Shift sprint · Space jump (Drita: double jump) · hold Space at a wall to climb (≤ 12 m)</td></tr>
-    <tr><td>C / Ctrl</td><td>Roll · Running into low obstacles vaults automatically · F punch / push</td></tr>
-    <tr><td>E</td><td>Enter / exit nearest car, motorbike or bicycle (traffic cars too)</td></tr>
-  </table>
-  <h3>Car</h3>
-  <table><tr><td>W / S</td><td>Throttle / brake-reverse · A/D steer · Space handbrake (drift) · Q horn · E exit</td></tr></table>
-  <h3>Bicycle / motorbike (Maxi or humans)</h3>
-  <table><tr><td>W</td><td>Pedal (Shift = hard) · S brake · A/D steer &amp; lean · Space hop curbs · Q bell</td></tr></table>
-  <h3>Stitch the cat</h3>
-  <table><tr><td>Space</td><td>Leap (hold to charge, mounts ledges up to ~2 m above) · C stealth crouch (crowds ignore you) · Shift sprint</td></tr></table>
-  <h3>Blerjon the pelican</h3>
-  <table><tr><td>Space</td><td>Flap &amp; climb (takes off from the ground) · W flap forward · S glide down · A/D bank · Shift steep dive · C flare &amp; land (or just glide down to the ground)</td></tr></table>
-  <h3>Real-data pipeline</h3>
-  <div style="color:var(--mut)">The baked city anchors real landmark coordinates at 1:1 scale but the street grid is approximate. Load an OpenStreetMap export from the start screen to rebuild Prishtina from real streets and building footprints.</div>
-  <div style="margin-top:10px;color:var(--mut)">Press H to close.</div>
-</div>
+<div id="help" class="panel"></div>
 
 <div id="gattr"></div>
 <div id="rotate">Turn your phone sideways to play 🔄</div>
 <div id="touch">
   <div id="joy"><div id="joy-k"></div></div>
   <div id="tswitch"></div>
-  <div id="tmap"><div class="tb" data-act="map">🗺️</div><div class="tb" data-act="weather">☁️</div><div class="tb" data-act="fs">⛶</div></div>
+  <div id="tmap"><div class="tb" data-act="help">❓</div><div class="tb" data-act="locker">🔒</div><div class="tb" data-act="map">🗺️</div><div class="tb" data-act="weather">☁️</div><div class="tb" data-act="fs">⛶</div></div>
   <div id="tbtns">
     <div class="tb" data-act="jetpack" id="tb-jet">JET</div><div class="tb" data-act="nextWeapon" id="tb-weapon">WEAPON</div><div class="tb" data-act="interact" id="tb-interact">E<br>ENTER</div><div class="tb" data-act="crouch" id="tb-crouch">ROLL</div>
     <div class="tb" data-act="minigame" id="tb-mini">HUNT</div><div class="tb" data-act="horn" id="tb-horn">HORN</div><div class="tb" data-act="sprint" id="tb-sprint">RUN</div><div class="tb" data-act="jump" id="tb-jump">JUMP</div>
@@ -193,7 +194,7 @@
         <option value="high">High (crowds ×2, 4K shadows)</option>
       </select>
       <label class="btn" title="Overpass JSON export of Prishtina">Load OSM data (.json)<input type="file" id="osm-file" accept=".json,.geojson,application/json" hidden></label>
-      <button id="btn-help">Controls</button>
+      <button id="btn-help">❓ Komandat</button>
     </div>
     <div class="field">
       <label for="gkey"><b>Google Earth 3D (Photorealistic 3D Tiles)</b> — paste a Google Maps Platform API key with the <i>Map Tiles API</i> enabled to play in the real, photographed Prishtina at 1:1. Leave empty to play the built-in city.</label>
@@ -309,7 +310,7 @@ const setTerrainFn = (fn) => { terrainH = fn; };
 const BINDINGS = {
   fwd: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'],
   camL: ['ArrowLeft'], camR: ['ArrowRight'], camU: ['ArrowUp'], camD: ['ArrowDown'],
-  attack: ['KeyF'], nextWeapon: ['KeyX'], drop: ['KeyG'], jetpack: ['KeyJ'], minigame: ['KeyB'],
+  attack: ['KeyF'], nextWeapon: ['KeyX'], drop: ['KeyG'], jetpack: ['KeyJ'], minigame: ['KeyB'], locker: ['KeyL'], confirm: ['Enter', 'NumpadEnter'],
   jump: ['Space'], sprint: ['ShiftLeft', 'ShiftRight'], crouch: ['KeyC', 'ControlLeft'], interact: ['KeyE'],
   punch: ['KeyF'], horn: ['KeyQ'], map: ['KeyM'], help: ['KeyH'], next: ['Tab'], pause: ['KeyP'],
   c1: ['Digit1'], c2: ['Digit2'], c3: ['Digit3'], c4: ['Digit4'], c5: ['Digit5'], c6: ['Digit6'],
@@ -695,10 +696,54 @@ function makeRoadTextures() {
   };
 }
 
+
+// Facade atlas: 24 window variants in 6 families + 8 shopfronts, drawn once on a canvas.
+let FACADE_TEX = null;
+function facadeTexture() {
+  if (FACADE_TEX) return FACADE_TEX;
+  const R = mulberry32(2024), S = 128;
+  const shopNames = ['MARKET', 'KAFE', 'FARMACI', 'BUKË', 'TELEFONA', 'ARGJENDARI', 'PICERI', 'BANKA', 'LIBRARI', 'MODA', 'SALLON', 'QEBAPTORE'];
+  FACADE_TEX = canvasTex(S * 8, S * 4, (g) => {
+    g.clearRect(0, 0, S * 8, S * 4);
+    const fams = [{ fr: '#f2f2ef', w: 5 }, { fr: '#5a3a24', w: 6 }, { fr: '#9aa1a8', w: 4, balc: true }, { fr: '#7b5b3a', w: 6, shut: true }, { fr: '#1d1f22', w: 3, tall: true }, { fr: '#e8e6e0', w: 5, ac: true }];
+    for (let t = 0; t < 24; t++) {
+      const f = fams[(t / 4) | 0], col = t % 8, row = (t / 8) | 0, x0 = col * S, y0 = row * S;
+      const L = x0 + S * 0.2, Rr = x0 + S * 0.8, T = y0 + S * (f.tall ? 0.1 : 0.15), B = y0 + S * 0.7, W = Rr - L, H = B - T;
+      // glass with a sky reflection
+      const gr = g.createLinearGradient(L, T, Rr, B); gr.addColorStop(0, '#5f7385'); gr.addColorStop(0.45, '#26323c'); gr.addColorStop(1, '#141a20'); g.fillStyle = gr; g.fillRect(L, T, W, H);
+      g.fillStyle = 'rgba(255,255,255,.10)'; g.beginPath(); g.moveTo(L + W * 0.15, T); g.lineTo(L + W * 0.45, T); g.lineTo(L + W * 0.1, B); g.lineTo(L, B); g.closePath(); g.fill();
+      // interior: curtains / blinds / lamp / plant
+      const v = t % 4, hue = (R() * 360) | 0;
+      if (v === 0) { g.fillStyle = `hsl(${hue},35%,62%)`; g.fillRect(L, T, W * 0.28, H); g.fillRect(Rr - W * 0.28, T, W * 0.28, H); }
+      else if (v === 1) { g.fillStyle = 'rgba(225,220,205,.85)'; for (let y = T; y < T + H * (0.35 + R() * 0.5); y += 5) g.fillRect(L, y, W, 3); }
+      else if (v === 2) { g.fillStyle = 'rgba(250,240,220,.75)'; g.fillRect(L, T, W, H * 0.4); g.fillStyle = '#2f6b2a'; g.beginPath(); g.arc(L + W * 0.75, B - 10, 9, 0, 6.3); g.fill(); }
+      else { g.fillStyle = `hsla(${hue},25%,30%,.6)`; g.fillRect(L + W * 0.55, T + H * 0.3, W * 0.3, H * 0.7); }
+      // frame & mullions
+      g.strokeStyle = f.fr; g.lineWidth = f.w; g.strokeRect(L, T, W, H); g.lineWidth = f.w * 0.7; g.beginPath(); g.moveTo(L + W / 2, T); g.lineTo(L + W / 2, B); if (!f.tall) { g.moveTo(L, T + H * 0.3); g.lineTo(Rr, T + H * 0.3); } g.stroke();
+      g.fillStyle = 'rgba(235,232,225,.95)'; g.fillRect(L - 5, B, W + 10, 6); // sill
+      if (f.shut) { g.fillStyle = `hsl(${[100, 20, 200, 35][v]},30%,35%)`; for (const sx of [L - W * 0.34, Rr + 2]) { g.fillRect(sx, T, W * 0.32, H); g.fillStyle = 'rgba(0,0,0,.25)'; for (let y = T + 4; y < B; y += 6) g.fillRect(sx, y, W * 0.32, 2); g.fillStyle = `hsl(${[100, 20, 200, 35][v]},30%,35%)`; } }
+      if (f.balc) { g.fillStyle = 'rgba(205,205,200,1)'; g.fillRect(x0 + 6, y0 + S * 0.86, S - 12, 6); g.fillStyle = 'rgba(40,42,46,.9)'; for (let x = x0 + 8; x < x0 + S - 8; x += 7) g.fillRect(x, y0 + S * 0.72, 2, S * 0.14); g.fillRect(x0 + 6, y0 + S * 0.71, S - 12, 3);
+        if (v % 2) { g.fillStyle = '#3d7a33'; g.beginPath(); g.arc(x0 + 22, y0 + S * 0.7, 8, 0, 6.3); g.fill(); } if (v === 3) { g.fillStyle = '#c94'; g.fillRect(x0 + 70, y0 + S * 0.62, 26, 14); } }
+      if (f.ac && v % 2 === 0) { g.fillStyle = '#e9e9e6'; g.fillRect(L + W * 0.15, B + 10, W * 0.7, 22); g.strokeStyle = '#9a9a96'; g.lineWidth = 2; g.strokeRect(L + W * 0.15, B + 10, W * 0.7, 22); g.beginPath(); g.arc(L + W * 0.5, B + 21, 8, 0, 6.3); g.stroke(); }
+    }
+    for (let k = 0; k < 8; k++) { // shopfronts (ground floor)
+      const x0 = k * S, y0 = 3 * S, hue = (R() * 360) | 0, name = shopNames[(R() * shopNames.length) | 0];
+      g.fillStyle = `hsl(${hue},55%,28%)`; g.fillRect(x0, y0, S, S * 0.2);
+      g.fillStyle = '#fff'; g.font = `bold ${name.length > 8 ? 13 : 17}px system-ui`; g.textAlign = 'center'; g.fillText(name, x0 + S / 2, y0 + S * 0.15);
+      const gr = g.createLinearGradient(x0, y0 + S * 0.25, x0, y0 + S); gr.addColorStop(0, '#2c3a44'); gr.addColorStop(1, '#151c22'); g.fillStyle = gr; g.fillRect(x0 + 6, y0 + S * 0.24, S - 12, S * 0.76 - 6);
+      g.fillStyle = `hsla(${(hue + 40) % 360},40%,60%,.55)`; for (let i = 0; i < 6; i++) g.fillRect(x0 + 12 + R() * (S - 40), y0 + S * 0.55 + R() * 30, 8 + R() * 14, 10 + R() * 20); // goods
+      g.fillStyle = `hsl(${hue},45%,45%)`; for (let i = 0; i < 8; i++) { g.beginPath(); g.moveTo(x0 + i * 16, y0 + S * 0.2); g.lineTo(x0 + i * 16 + 16, y0 + S * 0.2); g.lineTo(x0 + i * 16 + 8, y0 + S * 0.27); g.fill(); } // awning scallops
+      g.strokeStyle = '#30343a'; g.lineWidth = 4; g.strokeRect(x0 + 6, y0 + S * 0.24, S - 12, S * 0.76 - 6); g.beginPath(); g.moveTo(x0 + S * 0.62, y0 + S * 0.24); g.lineTo(x0 + S * 0.62, y0 + S); g.stroke();
+    }
+  });
+  FACADE_TEX.wrapS = FACADE_TEX.wrapT = THREE.ClampToEdgeWrapping; FACADE_TEX.repeat.set(1, 1); FACADE_TEX.anisotropy = 4;
+  return FACADE_TEX;
+}
+
 function patchBuildingMaterial(mat) {
   mat.customProgramCacheKey = () => 'pow-building-' + (mat.vertexColors ? 'vc' : 'ic');
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uNight = WorldUniforms.uNight; sh.uniforms.uWet = WorldUniforms.uWet;
+    sh.uniforms.uNight = WorldUniforms.uNight; sh.uniforms.uWet = WorldUniforms.uWet; sh.uniforms.uFacade = { value: facadeTexture() };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aInfo;\nvarying vec3 vWPos;\nvarying vec3 vWN;\nvarying vec2 vInfo;\nvarying float vTop;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -715,13 +760,13 @@ function patchBuildingMaterial(mat) {
         #endif`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uNight; uniform float uWet; varying vec3 vWPos; varying vec3 vWN; varying vec2 vInfo; varying float vTop;
+        uniform float uNight; uniform float uWet; uniform sampler2D uFacade; varying vec3 vWPos; varying vec3 vWN; varying vec2 vInfo; varying float vTop;
         float bhash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
-        float gGlass; float gRoof;`)
+        float gGlass; float gRoof; vec3 gFac = vec3(0.0);`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           float isWall = 1.0 - step(0.5, abs(vWN.y));
-          vec2 td = normalize(vec2(-vWN.z, vWN.x) + 1e-5);
+          vec2 td = normalize(vec2(vWN.z, -vWN.x) + 1e-5);
           float fu = dot(vWPos.xz, td);
           float fy = vWPos.y - vInfo.y;
           float colW = 3.0 + floor(fract(vInfo.x * 7.31) * 3.0) * 0.7;
@@ -742,10 +787,18 @@ function patchBuildingMaterial(mat) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.92, 0.9), frame * 0.85);
           vec3 glassCol = vec3(0.09, 0.12, 0.15) + 0.07 * vec3(bhash(floor(vec3(fu / colW, fy / 3.2, vInfo.x)))) + (st == 2.0 ? vec3(0.05, 0.1, 0.14) : vec3(0.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, glassCol, gGlass);
-          // shop awnings above the ground floor
-          float awn = isWall * step(2.9, fy) * (1.0 - step(3.35, fy)) * step(0.35, fract(vInfo.x * 3.7));
-          vec3 awc = 0.5 + 0.45 * cos(6.2831 * (fract(vInfo.x * 5.3) + vec3(0.0, 0.33, 0.67)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, awc * 0.8, awn);
+          // detailed window / shopfront artwork from the facade atlas
+          if (st != 2.0 && isWall > 0.5) {
+            vec2 gcell = vec2(fu / colW, fy / 3.2); vec2 cid = floor(gcell); vec2 cuv = clamp(fract(gcell), 0.02, 0.98);
+            float ground = 1.0 - step(3.2, fy); float hasShop = step(0.35, fract(vInfo.x * 3.7));
+            float fam = floor(fract(vInfo.x * 7.77) * 6.0), vr = floor(bhash(vec3(cid, vInfo.x * 5.0)) * 4.0);
+            float tile = ground > 0.5 ? 24.0 + floor(bhash(vec3(cid.x, 7.0, vInfo.x)) * 8.0) : fam * 4.0 + vr;
+            vec2 auv = vec2((mod(tile, 8.0) + cuv.x) / 8.0, (3.0 - floor(tile / 8.0) + cuv.y) / 4.0);
+            vec2 gd = gcell / vec2(8.0, 4.0);
+            vec4 fac = textureGrad(uFacade, auv, dFdx(gd), dFdy(gd));
+            float use = (ground > 0.5 ? hasShop * step(0.5, fy) : 1.0);
+            diffuseColor.rgb = mix(diffuseColor.rgb, fac.rgb, fac.a * use); gFac = fac.rgb * fac.a * use;
+          }
           float band = isWall * (1.0 - step(0.05, fract(fy / 3.2))) * 0.18;
           diffuseColor.rgb *= 1.0 - band;
           // parapet & weathering
@@ -761,11 +814,12 @@ function patchBuildingMaterial(mat) {
         metalnessFactor = mix(metalnessFactor, 0.55, gGlass);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
-          vec2 td2 = normalize(vec2(-vWN.z, vWN.x) + 1e-5);
+          vec2 td2 = normalize(vec2(vWN.z, -vWN.x) + 1e-5);
           float fu2 = dot(vWPos.xz, td2); float fy2 = vWPos.y - vInfo.y;
           float colW2 = 3.0 + floor(fract(vInfo.x * 7.31) * 3.0) * 0.7;
-          float lit2 = step(0.58, bhash(floor(vec3(fu2 / colW2, fy2 / 3.2, vInfo.x * 91.0))));
-          totalEmissiveRadiance += gGlass * lit2 * uNight * vec3(1.0, 0.76, 0.45) * 1.1;
+          float lit2 = step(0.55, bhash(floor(vec3(fu2 / colW2, fy2 / 3.2, vInfo.x * 91.0))));
+          vec3 warm = mix(vec3(1.0, 0.72, 0.4), vec3(0.75, 0.85, 1.0), step(0.85, bhash(floor(vec3(fu2 / colW2, fy2 / 3.2, vInfo.x * 13.0)))));
+          totalEmissiveRadiance += gGlass * lit2 * uNight * warm * (0.35 + 1.6 * clamp(gFac + 0.15, 0.0, 1.0));
         }`);
   };
   return mat;
@@ -1034,6 +1088,11 @@ class World {
             const color = zone === 2 && R() < 0.5 ? palette[(R() * 4) | 0] : palette[(R() * palette.length) | 0];
             this.addCollider(pts, base, top);
             boxes.push({ cx, cz, yaw: Math.atan2(-e.uz, e.ux), w, d, base, top, color, seed: R() });
+            if (zone < 2 && floors >= 6 && R() < 0.38) { // setback tower / penthouse on the podium
+              const w2 = w * (0.5 + R() * 0.3), d2 = d * (0.5 + R() * 0.3), up = (2 + Math.floor(R() * 6)) * 3.2, top2 = top + up;
+              const pts2 = this.rectPts(cx, cz, e.ux, e.uz, w2, d2); this.addCollider(pts2, top - 0.3, top2);
+              boxes.push({ cx, cz, yaw: Math.atan2(-e.uz, e.ux), w: w2, d: d2, base: top - 0.2, top: top2, color: R() < 0.5 ? color : palette[(R() * palette.length) | 0], seed: R(), ground: terrainH(cx, cz) - (top - terrainH(cx, cz)) * 0 });
+            }
             if (zone === 2 && floors <= 3 && R() < 0.75) roofs.push({ cx, cz, yaw: Math.atan2(-e.uz, e.ux), w: w + 0.6, d: d + 0.6, y: top, h: 1.6 + R() * 1.6, color: roofPal[(R() * roofPal.length) | 0] });
           }
           s += w + (zone === 2 ? 3 + R() * 7 : 0.5 + R() * 4);
@@ -1556,13 +1615,15 @@ class Environment {
   cycleWeather() { this.weatherIdx = (this.weatherIdx + 1) % WEATHERS.length; return WEATHERS[this.weatherIdx].name; }
   get weatherName() { return WEATHERS[this.weatherIdx].name; }
   update(dt, focus, cam, world, t) {
-    if (this.timeLapse) this.hour += dt * 0.5; else this.hour += dt * this.timeScale / 3600;
+    // day 06:00–20:00 lasts 20 real minutes, night 20:00–06:00 lasts 3 real minutes
+    const isDay = this.hour >= 6 && this.hour < 20; this.hour += dt * (this.timeLapse ? 0.5 : isDay ? 14 / 1200 : 10 / 180);
     this.hour = ((this.hour % 24) + 24) % 24;
     const tw = WEATHERS[this.weatherIdx];
     for (const k of ['sun', 'turb', 'fogNear', 'fogFar', 'rain']) this.w[k] = damp(this.w[k], tw[k], 0.6, dt);
     this.w.wet = damp(this.w.wet, tw.wet, tw.wet > this.w.wet ? 0.25 : 0.05, dt);
     // sun path for ~42.7°N (simplified)
-    const ang = (this.hour - 6) / 12 * Math.PI, e = Math.asin(clamp(Math.sin(ang) * 0.86, -1, 1)), phi = (this.hour - 12) / 12 * Math.PI;
+    const hh = this.hour, ang = hh >= 6 && hh < 20 ? (hh - 6) / 14 * Math.PI : Math.PI + (((hh - 20) % 24 + 24) % 24) / 10 * Math.PI;
+    const e = Math.asin(clamp(Math.sin(ang) * 0.86, -1, 1)), phi = ang - Math.PI / 2;
     this.sunDir.set(-Math.sin(phi) * Math.cos(e), Math.sin(e), Math.cos(phi) * Math.cos(e) * 0.85 + 0.15).normalize();
     const night = smooth(0.06, -0.14, this.sunDir.y), dusk = smooth(0.35, 0.02, this.sunDir.y) * (1 - night);
     this.night = night;
@@ -1580,7 +1641,7 @@ class Environment {
     const dir = night > 0.5 ? (this._moon ||= new THREE.Vector3()).set(-this.sunDir.x, Math.max(0.35, -this.sunDir.y), -this.sunDir.z).normalize() : this.sunDir;
     this.sun.position.set(focus.x + dir.x * 400, focus.y + dir.y * 400, focus.z + dir.z * 400);
     this.sun.target.position.set(focus.x, focus.y, focus.z); this.sun.target.updateMatrixWorld();
-    this.hemi.intensity = (0.18 + 0.5 * day) * (0.65 + 0.35 * this.w.sun) + this.flash * 2.5 + night * 0.12;
+    this.hemi.intensity = (0.18 + 0.5 * day) * (0.65 + 0.35 * this.w.sun) + this.flash * 2.5 + night * 0.35;
     this.hemi.color.setHSL(0.58, 0.5, 0.55 + 0.25 * day);
     // fog & exposure
     const fc = this._c.copy(this.fogDay).lerp(this.fogDusk, dusk * 0.7).lerp(this.fogRain, this.w.rain * 0.7 + (1 - this.w.sun) * 0.2).lerp(this.fogNight, night * 0.92);
@@ -2060,7 +2121,7 @@ function camWish(mv, camYaw) { // camera-relative wish direction
 
 // ---------------- bipeds & cat (shared ground locomotion) ----------------
 function updateFooted(ch, dt, input, ctx, P) {
-  const w = ctx.world, isCat = ch.type === 'cat', isPeng = ch.type === 'penguin', canWeapon = isCat || isPeng;
+  const w = ctx.world, isCat = ch.type === 'cat', isPeng = ch.type === 'penguin', canWeapon = isCat || isPeng || ch.type === 'dogbike';
   ch.t += dt; ch.stateT += dt; ch.hint = '';
   let wish = [0, 0], mag = 0, sprint = false, crouch = false;
   if (input) {
@@ -3010,6 +3071,8 @@ const CAM_CFG = {
   pelicanAir: { dist: 7.5, pivot: 0.7, lag: 5, auto: true, fov: 68 },
   dogbike: { dist: 4.0, pivot: 1.25, lag: 8, auto: true, fov: 64 },
   penguin: { dist: 2.8, pivot: 0.6, lag: 14, auto: false, fov: 64 },
+  dog: { dist: 3.0, pivot: 0.75, lag: 15, auto: false, fov: 64 },
+  skate: { dist: 3.4, pivot: 0.9, lag: 10, auto: true, fov: 64 },
   bike: { dist: 4.6, pivot: 1.55, lag: 8, auto: true, fov: 64 },
   car: { dist: 7.6, pivot: 1.7, lag: 6, auto: true, fov: 64 },
 };
@@ -3021,6 +3084,7 @@ class CameraRig {
   }
   cfgFor(ch) {
     if (ch.state === 'vehicle') return CAM_CFG.car; if (ch.state === 'bike') return CAM_CFG.bike;
+    if (ch.type === 'dogbike' && ch.dogMode && ch.dogMode !== 'bike') return ch.dogMode === 'skate' ? CAM_CFG.skate : CAM_CFG.dog;
     if (ch.type === 'pelican') return ch.state === 'air' ? CAM_CFG.pelicanAir : CAM_CFG.pelicanGround;
     return CAM_CFG[ch.type];
   }
@@ -3028,7 +3092,8 @@ class CameraRig {
     let x = ch.pos.x, y = ch.pos.y, z = ch.pos.z, heading = ch.yaw, speed = ch.speedH;
     if (ch.state === 'vehicle') { const c = ch.vehicle; x = c.x; y = c.y; z = c.z; heading = Math.atan2(c.vx, c.vz); speed = Math.hypot(c.vx, c.vz); if (speed < 2) heading = c.yaw; if (c.speed < -1) heading = c.yaw; }
     else if (ch.state === 'bike') { const b = ch.bike; x = b.pos.x; y = b.pos.y; z = b.pos.z; heading = b.yaw; speed = Math.abs(b.v); }
-    else if (ch.type === 'dogbike') { heading = ch.bike.yaw; speed = Math.abs(ch.bike.v); }
+    else if (ch.type === 'dogbike' && (!ch.dogMode || ch.dogMode === 'bike')) { heading = ch.bike.yaw; speed = Math.abs(ch.bike.v); }
+    else if (ch.type === 'dogbike' && ch.dogMode === 'skate') { heading = ch.skate.yaw; speed = Math.abs(ch.skate.v); }
     else if (ch.type === 'pelican' && ch.state === 'air') speed = ch.fly.speed;
     return { x, y, z, heading, speed };
   }
@@ -3089,6 +3154,7 @@ class HUD {
   }
   setActive(i) { this.g.chars.forEach((c, k) => $('slot' + k).classList.toggle('on', k === i)); }
   update(dt) {
+    if (this.g.combat.hurtFlash > 0) this.g.combat.hurtFlash -= dt; $('hurt').style.opacity = Math.max(0, this.g.combat.hurtFlash || 0) * 2 + (this.g.active.hp < 30 && this.g.active.hp > 0 ? 0.35 : 0);
     this.t -= dt; this.drawMinimap(); if (this.bigOpen) this.drawBig(); if (this.g.combat.toastT > 0) this.g.combat.toastT -= dt;
     if (this.t > 0) return; this.t = 0.12;
     const g = this.g, ch = g.active, T = g.camRig.targetInfo(ch), w = g.world;
@@ -3102,7 +3168,7 @@ class HUD {
     let mode = 'on foot', extra = '';
     if (ch.state === 'vehicle') { mode = 'driving'; extra = `Car ${Math.round(ch.vehicle.health)}%` + (ch.vehicle.health <= 0 ? ' · WRECKED (E to exit)' : ''); }
     else if (ch.state === 'bike') mode = 'cycling';
-    else if (ch.type === 'dogbike') { mode = 'Rex is pedalling'; if (ch.bike.crashT > 0) extra = 'Woof! Wipe-out'; }
+    else if (ch.type === 'dogbike') { mode = ch.dogMode === 'skate' ? 'skateboard 🛹' : ch.dogMode === 'foot' ? 'në këmbë' : 'pedalon 🚲'; if (ch.bike.crashT > 0) extra = 'Woof! Wipe-out'; }
     else if (ch.type === 'pelican') { mode = ch.state === 'air' ? 'flying' : 'waddling'; extra = ch.state === 'air' ? `Alt ${Math.round(ch.pos.y - w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y, 0.6, true))} m AGL` : (IS_TOUCH ? 'Tap TAKE OFF' : 'Space to take off'); }
     else if (ch.type === 'cat') { mode = ch.stealth ? 'stealth' : 'prowling'; if (ch.charge > 0) extra = `Leap ${Math.round(ch.charge / 0.6 * 100)}%`; }
     else if (ch.state === 'climb') mode = 'climbing';
@@ -3111,9 +3177,12 @@ class HUD {
     if (g.net) extra += (extra ? ' · ' : '') + `🌐 ${g.net.status === 'online' ? g.net.remotes.size + 1 + ' online' : g.net.status}`;
     this.el['h-mode'].textContent = 'km/h · ' + mode; this.el['h-extra'].textContent = extra;
     const cb = g.combat, slot = cb.current(ch), def = slot ? WEAPONS[slot.id] : null;
-    $('w-hp').firstChild.style.width = Math.max(0, ch.hp) + '%';
+    document.body.classList.toggle('veh', ch.state === 'vehicle' || ch.state === 'bike' || (ch.type === 'dogbike' && ch.dogMode !== 'foot') || (ch.type === 'pelican' && ch.state === 'air'));
+    document.body.classList.toggle('armor', (ch.armor || 0) > 0);
+    $('w-hp').firstChild.style.width = Math.max(0, ch.hp) + '%'; $('w-hpn').textContent = Math.ceil(Math.max(0, ch.hp)); $('w-ar').firstChild.style.width = (ch.armor || 0) + '%'; $('w-arn').textContent = Math.round(ch.armor || 0);
+    $('w-slots').innerHTML = ch.inv.map((s, i) => `<span class="${i === ch.cur ? 'on' : ''}">${WEAPONS[s.id].icon}</span>`).join('');
     $('w-name').textContent = ch.hp <= 0 ? '☠ Respawning…' : def ? `${def.icon} ${def.name}` : (ch.type === 'cat' && ch.inv.length ? '🔒 In the locker (X)' : '👊 Unarmed');
-    $('w-sub').textContent = def && def.kind === 'gun' ? (ch.reloadT > 0 ? 'Reloading…' : `${slot.ammo} / ${def.mag}`) : ch.inv.length ? `${ch.inv.length} item(s) · X switch · G drop` : 'Walk over glowing weapons to pick them up';
+    $('w-sub').textContent = def && def.kind === 'gun' ? (ch.reloadT > 0 ? 'Reloading…' : `${slot.ammo} / ${def.mag}`) : ch.inv.length ? `${ch.inv.length} armë · L dollapi · X tjetra · G lësho` : 'Kalo sipër armëve që shkëlqejnë për t\'i marrë';
     $('crosshair').style.display = def && def.kind === 'gun' && !IS_TOUCH ? 'block' : 'none';
     if (cb.toastT > 0) { $('toast').style.display = 'block'; $('toast').textContent = cb.lastToast; } else $('toast').style.display = 'none';
     cb.feed = cb.feed.filter((f) => (f.life -= 0.12) > 0); $('feed').innerHTML = cb.feed.map((f) => `<div>${f.t.replace(/[<>&]/g, '')}</div>`).join('');
@@ -3257,7 +3326,8 @@ class TouchControls {
     L('tb-jet', ch.jet && ch.jet.on ? 'JET<br>OFF' : 'JET', human && ch.state !== 'vehicle'); L('tb-weapon', 'WEAPON', ch.inv.length > 0); L('tb-mini', 'HUNT', ch.type === 'cat');
     L('tb-attack', armed ? WEAPONS[armed.id].icon + '<br>FIRE' : 'PUNCH', !!armed || human);
     if (ch.state === 'vehicle') { L('tb-jump', 'DRIFT'); L('tb-crouch', '', false); L('tb-sprint', '', false); L('tb-horn', 'HORN'); L('tb-interact', 'EXIT'); }
-    else if (ch.state === 'bike' || ch.type === 'dogbike') { L('tb-jump', 'HOP'); L('tb-crouch', '', false); L('tb-sprint', 'FAST'); L('tb-horn', 'BELL'); L('tb-interact', 'EXIT', ch.state === 'bike'); }
+    else if (ch.type === 'dogbike' && ch.dogMode !== 'bike') { L('tb-jump', ch.dogMode === 'skate' ? 'OLLIE' : 'JUMP'); L('tb-crouch', '', false); L('tb-sprint', 'FAST'); L('tb-horn', 'WOOF'); L('tb-interact', ch.dogMode === 'skate' ? 'E<br>ZBRIT' : 'E<br>HIP'); }
+    else if (ch.state === 'bike' || ch.type === 'dogbike') { L('tb-jump', 'HOP'); L('tb-crouch', '', false); L('tb-sprint', 'FAST'); L('tb-horn', 'BELL'); L('tb-interact', ch.type === 'dogbike' ? 'E<br>ZBRIT' : 'EXIT'); }
     else if (ch.type === 'pelican') { const air = ch.state === 'air'; L('tb-jump', air ? 'FLAP<br>UP' : 'TAKE<br>OFF'); L('tb-crouch', 'LAND', air); L('tb-sprint', 'DIVE', air); L('tb-horn', '', false); L('tb-interact', '', false); }
     else if (ch.type === 'cat') { L('tb-jump', 'LEAP'); L('tb-crouch', 'SNEAK'); L('tb-sprint', 'RUN'); L('tb-horn', 'MEOW'); L('tb-interact', '', false); }
     else if (ch.type === 'penguin') { L('tb-jump', 'HOP'); L('tb-crouch', 'SLIDE'); L('tb-sprint', 'RUN'); L('tb-horn', '', false); L('tb-interact', '', false); }
@@ -3279,6 +3349,7 @@ const WEAPONS = {
   bat: { name: 'Shkop bejsbolli', icon: '🏏', kind: 'melee', dmg: 52, rate: 0.6, range: 2.1 },
   ball: { name: 'Top futbolli', icon: '⚽', kind: 'throw', rate: 0.5 },
 };
+const ITEMS = { medkit: { name: 'Kuti e ndihmës së parë', icon: '❤️', hp: 50 }, armor: { name: 'Jelek antiplumb', icon: '🛡️', armor: 50 } };
 function makeWeaponMesh(id) {
   const g = new THREE.Group(), metal = mat('#2b2d31', { metalness: 0.75, roughness: 0.35 }), wood = mat('#7a4a25', { roughness: 0.7 }), steel = mat('#c9ced6', { metalness: 0.9, roughness: 0.2 });
   const B = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; g.add(b); return b; };
@@ -3291,6 +3362,8 @@ function makeWeaponMesh(id) {
     case 'knife': B(0.025, 0.03, 0.11, mat('#222'), 0, 0, -0.04); B(0.006, 0.035, 0.17, steel, 0, 0.005, 0.1); break;
     case 'hammer': C(0.015, 0.018, 0.36, wood, 0, 0, 0.1, Math.PI / 2); B(0.05, 0.05, 0.14, metal, 0, 0, 0.27).rotation.y = Math.PI / 2; break;
     case 'bat': C(0.035, 0.016, 0.8, mat('#b98a52', { roughness: 0.55 }), 0, 0, 0.3, -Math.PI / 2); break;
+    case 'medkit': { B(0.34, 0.22, 0.26, mat('#f4f4f2'), 0, 0, 0); B(0.06, 0.16, 0.27, mat('#d62828'), 0, 0, 0); B(0.2, 0.06, 0.27, mat('#d62828'), 0, 0, 0); break; }
+    case 'armor': { B(0.36, 0.42, 0.14, mat('#2b3a55', { roughness: 0.8 }), 0, 0, 0); B(0.1, 0.12, 0.15, mat('#1d2840'), -0.12, 0.24, 0); B(0.1, 0.12, 0.15, mat('#1d2840'), 0.12, 0.24, 0); break; }
     case 'ball': { const t = canvasTex(128, 64, (c, w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); c.fillStyle = '#111'; for (let i = 0; i < 10; i++) { c.beginPath(); c.arc((i * 37) % w, (i * 23) % h, 7, 0, TAU); c.fill(); } });
       const s = new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 12), new THREE.MeshStandardMaterial({ map: t, roughness: 0.5 })); s.castShadow = true; g.add(s); break; }
   }
@@ -3305,25 +3378,26 @@ class Combat {
     this.tracerLines = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ color: '#ffe9a8', transparent: true, opacity: 0.9, toneMapped: false })); this.tracerLines.frustumCulled = false; this.scene.add(this.tracerLines);
     this.flash = new THREE.PointLight('#ffb24a', 0, 9, 2); this.scene.add(this.flash);
     this.held = new Map(); // character -> displayed weapon mesh
-    for (const ch of game.chars) { ch.hp = 100; ch.inv = []; ch.cur = -1; ch.fireT = 0; ch.reloadT = 0; ch.jet = { on: false, fuel: 1 }; }
+    for (const ch of game.chars) { ch.hp = 100; ch.armor = 0; ch.hurtT = 99; ch.aimT = 0; ch.inv = []; ch.cur = -1; ch.fireT = 0; ch.reloadT = 0; ch.jet = { on: false, fuel: 1 }; }
     this.placePickups();
   }
   // ---- pickups ----
   addPickup(id, x, z, respawn = true) {
-    const mesh = makeWeaponMesh(id); mesh.scale.setScalar(id === 'ball' ? 1.6 : 2.2);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.6, 32), new THREE.MeshBasicMaterial({ color: id === 'ball' ? '#7cf' : '#ffcf4a', transparent: true, opacity: 0.7, side: THREE.DoubleSide, toneMapped: false }));
+    const mesh = makeWeaponMesh(id); mesh.scale.setScalar(id === 'ball' ? 1.6 : ITEMS[id] ? 1.5 : 2.2);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.6, 32), new THREE.MeshBasicMaterial({ color: id === 'ball' ? '#7cf' : id === 'medkit' ? '#ff5d6c' : id === 'armor' ? '#6aa8ff' : '#ffcf4a', transparent: true, opacity: 0.7, side: THREE.DoubleSide, toneMapped: false }));
     ring.rotation.x = -Math.PI / 2; const grp = new THREE.Group(); grp.add(mesh); grp.add(ring); this.scene.add(grp);
     const p = { id, x, z, y: 0, mesh, ring, grp, active: true, t: 0, respawn }; this.pickups.push(p); return p;
   }
   placePickups() {
     const w = this.g.world, ids = Object.keys(WEAPONS), sp = this.g.spawnAt;
     ids.forEach((id, i) => { const a = i / ids.length * TAU; this.addPickup(id, sp(9, 0)[0] + Math.cos(a) * 3.2, sp(9, 0)[1] + Math.sin(a) * 3.2); });
+    this.addPickup('medkit', ...sp(13, -4)); this.addPickup('armor', ...sp(13, 4));
     const edges = w.edges.filter((e) => e.cls === 'pedestrian' || e.cls === 'secondary' || e.cls === 'tertiary' || e.cls === 'residential');
     for (let k = 0, tries = 0; k < 46 && tries < 800 && edges.length; tries++) {
       const e = edges[(this.R() * edges.length) | 0], A = w.nodes[e.a]; if (Math.hypot(A.x, A.z) > 1600) continue;
       const s = this.R() * e.len, side = this.R() < 0.5 ? 1 : -1, off = e.cls === 'pedestrian' ? e.halfW * 0.6 : e.halfW + e.sw * 0.5;
       const x = A.x + e.ux * s - e.uz * side * off, z = A.z + e.uz * s + e.ux * side * off;
-      if (w.pointInBuilding(x, z)) continue; this.addPickup(ids[(this.R() * ids.length) | 0], x, z); k++;
+      if (w.pointInBuilding(x, z)) continue; const roll = this.R(); this.addPickup(roll < 0.16 ? 'medkit' : roll < 0.26 ? 'armor' : ids[(this.R() * ids.length) | 0], x, z); k++;
     }
   }
   give(ch, id) {
@@ -3340,7 +3414,9 @@ class Combat {
       p.y = terrainH(p.x, p.z) + (this.g.world.photo ? 0.05 : 0.2); p.grp.position.set(p.x, p.y, p.z); p.mesh.position.y = 0.75 + Math.sin(t * 2 + p.x) * 0.12; p.mesh.rotation.y = t * 1.6;
       for (const ch of g.chars) {
         if (ch.state === 'vehicle' || ch.hp <= 0) continue; const d = Math.hypot(ch.pos.x - p.x, ch.pos.z - p.z);
-        if (d < 1.4 && Math.abs(ch.pos.y - p.y) < 2.5) { if (ch === g.active || true) this.give(ch, p.id); p.active = false; p.grp.visible = false; p.t = 30; break; }
+        if (d < 1.4 && Math.abs(ch.pos.y - p.y) < 2.5) { const it = ITEMS[p.id];
+          if (it) { if ((it.hp && ch.hp >= 100) || (it.armor && ch.armor >= 100)) continue; if (it.hp) ch.hp = Math.min(100, ch.hp + it.hp); if (it.armor) ch.armor = Math.min(100, ch.armor + it.armor); this.toast(`${it.icon} ${it.name}`); this.g.audio.blip(660, 0.12); }
+          else this.give(ch, p.id); p.active = false; p.grp.visible = false; p.t = it ? 45 : 30; break; }
       }
     }
     for (const ch of g.chars) this.updateChar(ch, dt, ch === g.active ? Input : null);
@@ -3350,7 +3426,9 @@ class Combat {
   current(ch) { return ch.cur >= 0 ? ch.inv[ch.cur] : null; }
   aimDir(out) { const cam = this.g.camera; cam.getWorldDirection(out); return out; }
   updateChar(ch, dt, input) {
-    ch.fireT -= dt; if (ch.reloadT > 0) { ch.reloadT -= dt; if (ch.reloadT <= 0) { const s = this.current(ch); if (s) s.ammo = WEAPONS[s.id].mag; } }
+    ch.fireT -= dt; ch.aimT = Math.max(0, ch.aimT - dt); ch.hurtT += dt;
+    if (ch.hp > 0 && ch.hp < 100 && ch.hurtT > 6) ch.hp = Math.min(100, ch.hp + dt * 4); // slow regeneration out of combat
+    if (ch.reloadT > 0) { ch.reloadT -= dt; if (ch.reloadT <= 0) { const s = this.current(ch); if (s) s.ammo = WEAPONS[s.id].mag; } }
     // respawn
     if (ch.hp <= 0) { ch.deadT -= dt; if (ch.deadT <= 0) this.respawn(ch); return; }
     // jetpack (humans): J toggles
@@ -3362,6 +3440,7 @@ class Combat {
     if (ch.state === 'vehicle' && ch.type !== 'male' && ch.type !== 'female') return;
     const slot = this.current(ch), def = slot ? WEAPONS[slot.id] : null;
     const want = def && def.auto ? input.held('attack') : input.pressed('attack');
+    if (def && (want || input.held('attack'))) ch.aimT = Math.max(ch.aimT, 0.9); // Stitch stands up only while shooting
     if (!want || ch.fireT > 0) return;
     if (!def) { if (ch.state !== 'vehicle' && (ch.type === 'male' || ch.type === 'female')) { ch.rig.punchT = 0.35; this.melee(ch, 18, 1.5); ch.fireT = 0.4; } return; }
     ch.fireT = def.rate;
@@ -3400,7 +3479,6 @@ class Combat {
       if (p.state === 3) sphere(p.x, p.y + 0.3, p.z, 0.5, 'ped', p); else { sphere(p.x, p.y + 1.25, p.z, 0.42, 'ped', p); sphere(p.x, p.y + 0.6, p.z, 0.35, 'ped', p); } }
     for (const c of g.cars.cars) { if (c.mode === 'off' || (shooter.vehicle === c)) continue; sphere(c.x, c.y + 0.8, c.z, 1.5, 'car', c); }
     for (const a of g.animals.ground) { if (!a.active) continue; sphere(a.x, a.y + 0.35, a.z, 0.4, 'animal', a); }
-    for (const ch of g.chars) { if (ch === shooter || ch.hp <= 0) continue; sphere(ch.pos.x, ch.pos.y + 0.9, ch.pos.z, 0.55, 'char', ch); }
     if (g.net) for (const r of g.net.remotes.values()) sphere(r.pos.x, r.pos.y + 0.9, r.pos.z, 0.6, 'remote', r);
     return best;
   }
@@ -3419,12 +3497,12 @@ class Combat {
     else if (!p.dead) g.peds.threat(p, p.x - vx, p.z - vz, 4);
   }
   damageChar(ch, dmg, byName = '') {
-    if (ch.hp <= 0) return; ch.hp -= dmg; this.g.shake(0.3);
+    if (ch.hp <= 0) return; ch.hurtT = 0; if (ch.armor > 0) { const a = Math.min(ch.armor, dmg * 0.6); ch.armor -= a; dmg -= a; } ch.hp -= dmg; if (ch === this.g.active) { this.g.shake(0.3); this.hurtFlash = 0.4; }
     if (ch.hp <= 0) { ch.hp = 0; ch.deadT = 4; ch.state = ch.state === 'vehicle' ? ch.state : 'down'; ch.stateT = -3; this.feedMsg(`${byName || '?'} ☠ ${ch.name}`); if (this.g.net && ch === this.g.active) this.g.net.sendDeath(byName); }
   }
   respawn(ch) {
     const g = this.g; if (ch.state === 'vehicle') g.exitCar(ch); if (ch.state === 'bike') g.exitBike(ch);
-    ch.hp = 100; const [x, z] = g.spawnAt(10 + this.R() * 10, (this.R() - .5) * 10); ch.pos.x = x; ch.pos.z = z; ch.pos.y = g.world.groundAt(x, z, 50, 0.5, true) || terrainH(x, z);
+    ch.hp = 100; ch.armor = 0; const [x, z] = g.spawnAt(10 + this.R() * 10, (this.R() - .5) * 10); ch.pos.x = x; ch.pos.z = z; ch.pos.y = g.world.groundAt(x, z, 50, 0.5, true) || terrainH(x, z);
     ch.state = ch.type === 'pelican' ? 'ground' : 'ground'; ch.vel.x = ch.vel.y = ch.vel.z = 0; if (ch.bike && ch.type === 'dogbike') { ch.bike.pos.x = x; ch.bike.pos.z = z; ch.bike.pos.y = ch.pos.y; ch.bike.v = 0; }
     if (ch === g.active) { this.toast('Respawned at Skanderbeg Square'); g.camRig.transitionTo(g.camera.position); }
   }
@@ -3432,18 +3510,17 @@ class Combat {
     const g = this.g, [fx, fz] = ch.facing(); let n = 0;
     for (const p of g.peds.p) { if (!p.active || p.dead) continue; const dx = p.x - ch.pos.x, dz = p.z - ch.pos.z, d = Math.hypot(dx, dz);
       if (d < range && (dx * fx + dz * fz) / (d || 1) > 0.3) { this.damagePed(p, dmg, fx * 3, fz * 3); if (!p.dead && dmg < 30) g.peds.knock(p, fx * 3, fz * 3, 4); n++; } }
-    for (const o of g.chars) { if (o === ch || o.hp <= 0) continue; const dx = o.pos.x - ch.pos.x, dz = o.pos.z - ch.pos.z, d = Math.hypot(dx, dz); if (d < range && (dx * fx + dz * fz) / (d || 1) > 0.3) { this.damageChar(o, dmg, ch.name); n++; } }
     if (g.net) for (const r of g.net.remotes.values()) { const dx = r.pos.x - ch.pos.x, dz = r.pos.z - ch.pos.z, d = Math.hypot(dx, dz); if (d < range + 0.3 && (dx * fx + dz * fz) / (d || 1) > 0.3) { g.net.sendHit(r.id, dmg); n++; } }
     if (n) { g.audio.thud(); g.shake(0.2); } g.peds.scare(ch.pos.x, ch.pos.z, 10); return n;
   }
   // ---- held weapon visuals ----
   showHeld(ch) {
     const slot = this.current(ch); let m = this.held.get(ch);
-    if (!slot || ch.state === 'vehicle' || ch.hp <= 0) { if (m) m.visible = false; return; }
+    if (!slot || ch.state === 'vehicle' || ch.hp <= 0 || (ch.type === 'cat' && !(ch.aimT > 0))) { if (m) m.visible = false; return; }
     if (!m || m.userData.id !== slot.id) { if (m) this.scene.remove(m); m = makeWeaponMesh(slot.id); m.userData.id = slot.id; this.scene.add(m); this.held.set(ch, m); }
     m.visible = true; const r = ch.rig, aimYaw = ch === this.g.active && WEAPONS[slot.id].kind === 'gun' ? this.g.camRig.yaw : ch.yaw;
     if (r.handPos) { r.handPos(m.position); } else {
-      const off = { cat: [0.08, 0.62, 0.22], pelican: [0, 0.75, 0.55], dogbike: [0.12, 1.15, 0.35], penguin: [0.2, 0.55, 0.2] }[ch.type] || [0.2, 1.2, 0.3];
+      const off = ch.type === 'dogbike' && ch.dogMode && ch.dogMode !== 'bike' ? [0.1, ch.dogMode === 'skate' ? 0.85 : 0.72, 0.32] : ({ cat: [0.08, 0.62, 0.22], pelican: [0, 0.75, 0.55], dogbike: [0.12, 1.15, 0.35], penguin: [0.2, 0.55, 0.2] }[ch.type] || [0.2, 1.2, 0.3]);
       const s = Math.sin(ch.yaw), c = Math.cos(ch.yaw); m.position.set(ch.pos.x + off[0] * c + off[2] * s, ch.pos.y + off[1], ch.pos.z - off[0] * s + off[2] * c);
     }
     const pitch = ch === this.g.active && WEAPONS[slot.id].kind === 'gun' ? -(this.g.camRig.pitch - 0.25) : 0;
@@ -3738,9 +3815,9 @@ class Net {
   // ---- outgoing ----
   snapshot() {
     const g = this.g, ch = g.active, T = g.camRig.targetInfo(ch), slot = g.combat.current(ch);
-    const veh = ch.state === 'vehicle' ? ch.vehicle : null, bike = ch.state === 'bike' || ch.type === 'dogbike' ? ch.bike : null;
+    const veh = ch.state === 'vehicle' ? ch.vehicle : null, bike = ch.state === 'bike' || (ch.type === 'dogbike' && ch.dogMode === 'bike') ? ch.bike : ch.type === 'dogbike' && ch.dogMode === 'skate' ? ch.skate : null;
     return { n: this.name, t: ch.type, cn: ch.name, p: [+T.x.toFixed(2), +T.y.toFixed(2), +T.z.toFixed(2)], y: +(veh ? veh.yaw : bike ? bike.yaw : ch.yaw).toFixed(3),
-      a: (ch.anim && ch.anim.mode) || 'idle', s: +(T.speed || 0).toFixed(2), st: ch.state, w: slot ? slot.id : '', hp: Math.round(ch.hp), m: bike && bike.motor ? 1 : 0,
+      dm: ch.dogMode || '', a: (ch.anim && ch.anim.mode) || 'idle', s: +(T.speed || 0).toFixed(2), st: ch.state, w: slot ? slot.id : '', hp: Math.round(ch.hp), m: bike && bike.motor ? 1 : 0,
       pi: ch.type === 'pelican' && ch.fly ? +ch.fly.pitch.toFixed(2) : 0, bk: ch.type === 'pelican' && ch.fly ? +ch.fly.bank.toFixed(2) : 0, ln: bike ? +bike.lean.toFixed(2) : 0 };
   }
   sendShot(from, dir) { this.send('shot', { f: [from.x, from.y, from.z].map((v) => +v.toFixed(2)), d: [dir.x, dir.y, dir.z].map((v) => +v.toFixed(3)) }); }
@@ -3760,7 +3837,7 @@ class Net {
   applyState(d) {
     let r = this.remotes.get(d.id);
     if (!r || r.type !== d.t) { if (r) this.drop(d.id); r = this.makeRemote(d); this.remotes.set(d.id, r); }
-    r.target.set(d.p[0], d.p[1], d.p[2]); r.yaw = d.y; r.anim = d.a; r.speed = d.s; r.state = d.st; r.hp = d.hp; r.seen = performance.now(); r.w = d.w; r.pi = d.pi; r.bk = d.bk; r.ln = d.ln; r.m = d.m;
+    r.target.set(d.p[0], d.p[1], d.p[2]); r.yaw = d.y; r.anim = d.a; r.speed = d.s; r.state = d.st; r.hp = d.hp; r.seen = performance.now(); r.w = d.w; r.pi = d.pi; r.bk = d.bk; r.ln = d.ln; r.m = d.m; r.dm = d.dm;
     if (r.name !== d.n) { r.name = d.n; r.root.remove(r.tag); r.tag = nameTag(`${d.n} · ${d.cn}`); r.tag.position.y = 2.3; r.root.add(r.tag); }
   }
   makeRemote(d) {
@@ -3789,6 +3866,8 @@ class Net {
       else if (r.bikeM) r.bikeM.root.visible = false;
       const st = r.hp <= 0 ? { mode: 'down' } : r.type === 'dogbike' ? { speed: r.speed, steer: 0, lean: r.ln } : { mode: onBike ? 'ride' : r.anim, speed: r.speed, motor: !!r.m, crank: now * 0.005 * r.speed };
       if (r.type === 'pelican') { r.rig.root.rotation.x = -(r.pi || 0); r.rig.root.rotation.z = -(r.bk || 0); }
+      if (r.type === 'dogbike') { const foot = r.dm && r.dm !== 'bike'; if (foot && !r.dog) { r.dog = makeDog(); r.root.add(r.dog.root); r.skateM = makeSkate(); r.root.add(r.skateM.root); }
+        r.rig.root.visible = !foot; if (r.dog) { r.dog.root.visible = foot; r.skateM.root.visible = r.dm === 'skate'; r.dog.root.position.y = r.dm === 'skate' ? 0.13 : 0; if (foot) r.dog.animate({ mode: r.dm === 'skate' ? 'skate' : r.anim, speed: r.speed }, dt); } }
       if (r.rig.animate) r.rig.animate(st, dt);
       if (r.w) { if (!r.wm || r.wm.userData.id !== r.w) { if (r.wm) this.g.scene.remove(r.wm); r.wm = makeWeaponMesh(r.w); r.wm.userData.id = r.w; this.g.scene.add(r.wm); }
         r.wm.visible = !inCar; const p = r.rig.handPos ? r.rig.handPos(new THREE.Vector3()) : r.pos.clone().add(new THREE.Vector3(0, 1.1, 0)); r.wm.position.copy(p); r.wm.rotation.set(0, r.curYaw, 0); }
@@ -3797,6 +3876,170 @@ class Net {
   }
   leave() { this.send('bye', {}); }
 }
+// ============================================================================
+// 14 UI — on-screen "Komandat" help (PC / phone tabs) and the rotating weapon
+// locker (wheel of slots: rotate with A/D, arrows, mouse wheel or swipe; pick
+// with Enter / F / click / tap).
+// ============================================================================
+const HELP_PC = [
+  ['Të përgjithshme', [['1–6 / Tab', 'Zgjidh personazhin: Yll, Teuta Selimi, Stitch, Blerjon, Maxi, Pingo'], ['Shigjetat / miu', 'Kthe kamerën (klik në lojë e kap miun) · rrota: zoom'],
+    ['M', 'Harta e qytetit (kliko për të shkuar atje)'], ['H', 'Kjo listë'], ['P', 'Pauzë'], ['T · [ ]', 'Shpejto kohën · ora −1 / +1'], ['R', 'Ndërro motin'], ['Esc', 'Mbyll dritaret']]],
+  ['Në këmbë', [['W A S D', 'Lëviz'], ['Shift', 'Vrapo'], ['Space', 'Kërce (Teuta: dyfish) · mbaje te muri për t\'u ngjitur'], ['C / Ctrl', 'Rrokullisje'], ['E', 'Hyr / dil nga makina, motorri, biçikleta']]],
+  ['Armët', [['F / klik i majtë', 'Gjuaj ose godit (pa armë = grusht)'], ['L', 'Dollapi i armëve (rrotullo me A/D ose rrotën, zgjidh me Enter)'], ['X', 'Arma tjetër me shpejtësi'], ['G', 'Lësho armën'], ['—', 'Merr armë, ❤ kuti ndihme dhe 🛡 jelekë duke kaluar sipër tyre']]],
+  ['Makina', [['W / S', 'Gaz / frena dhe mbrapa'], ['A / D', 'Majtas / djathtas'], ['Space', 'Frena e dorës (drift)'], ['Q', 'Bori'], ['E', 'Dil']]],
+  ['Motorr / biçikletë', [['W', 'Gaz / pedalo (Shift = më shpejt)'], ['S', 'Frena'], ['A / D', 'Kthehu'], ['Space', 'Kërce mbi trotuar'], ['Q', 'Zile']]],
+  ['Jetpack (Yll, Teuta)', [['J', 'Ndize / fike'], ['Space (mbaje)', 'Fluturo lart'], ['W A S D', 'Drejtimi në ajër']]],
+  ['Stitch 🐈', [['Space (mbaje)', 'Kërcim i fuqishëm'], ['C', 'Ec fshehurazi'], ['F', 'Ngrihet në dy këmbë dhe gjuan'], ['B', 'Gjueti pëllumbash']]],
+  ['Blerjon 🐦', [['Space', 'Rrah krahët / ngrihu'], ['W', 'Përpara'], ['S', 'Ulu poshtë'], ['A / D', 'Kthehu'], ['Shift', 'Zhytje'], ['C', 'Ulu në tokë']]],
+  ['Maxi 🐕', [['E', 'Biçikletë → skateboard → në këmbë (E pranë tyre për t\'i hipur sërish)'], ['W / S', 'Pedalo ose shtyj skateboard-in / frena'], ['Space', 'Kërce (ollie)']]],
+  ['Pingo 🐧', [['Space', 'Kërce'], ['C (mbaje duke lëvizur)', 'Rrëshqit mbi bark']]],
+  ['Minilojëra', [['Rrezja e verdhë', 'Gara e Qytetit (hyr me çfarëdo)'], ['B (me Stitch)', 'Gjuetia e pëllumbave']]],
+];
+const HELP_PHONE = [
+  ['Lëvizja & kamera', [['Rrethi majtas', 'Lëviz (shtyje larg për vrap / gaz)'], ['Prek kudo tjetër', 'Kthe kamerën'], ['Ikonat lart', 'Zgjidh personazhin'], ['🗺️ ☁️ ⛶', 'Harta, moti, ekran i plotë']]],
+  ['Butonat djathtas', [['JUMP / FLAP / HOP', 'Kërce, fluturo, ollie'], ['FIRE / PUNCH', 'Gjuaj ose godit'], ['WEAPON', 'Arma tjetër'], ['🔒 Dollapi', 'Rrota e armëve (rrëshqit gishtin, prek armën)'],
+    ['E · ENTER / EXIT', 'Hyr ose dil nga mjetet'], ['ROLL / SNEAK / SLIDE / LAND', 'Sipas personazhit'], ['RUN / FAST / DIVE', 'Shpejtësi'], ['JET', 'Jetpack (Yll, Teuta)'], ['HORN / BELL', 'Bori, zile'], ['HUNT', 'Gjuetia e pëllumbave (Stitch)']]],
+  ['Në makinë', [['Rrethi lart / poshtë', 'Gaz / frena'], ['Rrethi majtas / djathtas', 'Drejtimi'], ['DRIFT', 'Frena e dorës']]],
+  ['Këshilla', [['Telefoni', 'Mbaje horizontalisht'], ['Cilësia', 'Zgjidh "Low" në fillim nëse ngec']]],
+];
+class HelpUI {
+  constructor() {
+    this.el = $('help'); this.tab = IS_TOUCH ? 'phone' : 'pc'; this.render();
+    for (const id of ['btn-cmds', 'btn-help']) { const b = $(id); if (b) b.onclick = (e) => { e.stopPropagation(); this.toggle(); }; }
+  }
+  render() {
+    const data = this.tab === 'pc' ? HELP_PC : HELP_PHONE, esc = (s) => s.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+    this.el.innerHTML = `<button class="x" id="help-x">✕</button><h2 style="margin:0">Komandat</h2>
+      <div class="tabs"><button id="ht-pc" class="${this.tab === 'pc' ? 'on' : ''}">💻 Kompjuter</button><button id="ht-ph" class="${this.tab === 'phone' ? 'on' : ''}">📱 Telefon</button></div>
+      ${data.map(([t, rows]) => `<h3>${esc(t)}</h3><table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>`).join('')}`;
+    $('help-x').onclick = () => this.toggle(false); $('ht-pc').onclick = () => { this.tab = 'pc'; this.render(); }; $('ht-ph').onclick = () => { this.tab = 'phone'; this.render(); };
+  }
+  toggle(force) { const open = force ?? this.el.style.display !== 'block'; this.el.style.display = open ? 'block' : 'none'; if (open && document.exitPointerLock) document.exitPointerLock(); }
+  get open() { return this.el.style.display === 'block'; }
+}
+
+class LockerUI {
+  constructor(game) {
+    this.g = game; this.el = $('locker'); this.ring = $('lk-ring'); this.open = false; this.sel = 0; this.rot = 0;
+    $('btn-locker').onclick = (e) => { e.stopPropagation(); this.toggle(); };
+    this.el.addEventListener('wheel', (e) => { e.preventDefault(); this.step(Math.sign(e.deltaY)); }, { passive: false });
+    this.el.addEventListener('click', (e) => { const s = e.target.closest('.lk-slot'); if (s) this.pick(+s.dataset.i); else if (e.target === this.el) this.toggle(false); });
+    let sx = null; this.el.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
+    this.el.addEventListener('touchend', (e) => { const s = e.target.closest('.lk-slot'); const dx = e.changedTouches[0].clientX - (sx ?? 0);
+      if (Math.abs(dx) > 30) this.step(dx < 0 ? 1 : -1); else if (s) this.pick(+s.dataset.i); sx = null; });
+  }
+  slots() { const ch = this.g.active; return [{ id: null }, ...ch.inv.map((s, i) => ({ id: s.id, ammo: s.ammo, i }))]; }
+  toggle(force) {
+    this.open = force ?? !this.open; this.el.style.display = this.open ? 'block' : 'none';
+    if (this.open) { if (document.exitPointerLock) document.exitPointerLock(); const ch = this.g.active; this.sel = ch.cur + 1; this.rot = this.sel; this.build(); }
+  }
+  build() {
+    const ch = this.g.active, sl = this.slots(), n = Math.max(sl.length, 4), R = IS_TOUCH ? 120 : 170;
+    $('lk-title').textContent = ch.type === 'cat' ? '🔒 Dollapi i Stitch-it' : `🔒 Dollapi i armëve — ${ch.name}`;
+    $('lk-hint').textContent = sl.length <= 1 ? 'Dollapi është bosh — merr armë duke kaluar sipër tyre nëpër qytet ose në Armëtari.' : IS_TOUCH ? 'Rrëshqit gishtin për ta rrotulluar · prek armën për ta marrë' : 'A/D, shigjetat ose rrota e miut: rrotullo · Enter/F/klik: merr · L/Esc: mbyll';
+    this.ring.innerHTML = sl.map((s, i) => { const d = s.id ? WEAPONS[s.id] : null, a = i / n * TAU;
+      return `<div class="lk-slot ${i === this.sel ? 'sel' : ''}" data-i="${i}" style="left:${Math.sin(a) * R}px;top:${-Math.cos(a) * R}px">
+        <div class="ic">${d ? d.icon : ch.type === 'cat' ? '🐾' : '👊'}</div>${d ? d.name : ch.type === 'cat' ? 'Pa armë' : 'Grusht'}${d && d.kind === 'gun' ? `<br><span style="color:#9aa6b2">${s.ammo}/${d.mag}</span>` : ''}</div>`; }).join('');
+    this.ring.style.transform = `rotate(${-this.rot / n * 360}deg)`;
+    for (const el of this.ring.children) el.style.transform = `rotate(${this.rot / n * 360}deg)`;
+  }
+  step(d) { const sl = this.slots(); if (!sl.length) return; this.sel = (this.sel + d + sl.length) % sl.length; this.rot += d; this.build(); this.g.audio.blip(520 + this.sel * 40, 0.04); }
+  pick(i) { const ch = this.g.active, sl = this.slots(); this.sel = i; ch.cur = sl[i] && sl[i].id ? sl[i].i : -1; ch.reloadT = 0;
+    this.g.combat.toast(ch.cur < 0 ? (ch.type === 'cat' ? '🔒 Armët në dollap' : '👊 Pa armë') : `${WEAPONS[ch.inv[ch.cur].id].icon} ${WEAPONS[ch.inv[ch.cur].id].name}`); this.toggle(false); }
+  update() { // keyboard while open
+    if (Input.pressed('locker')) { this.toggle(); return; }
+    if (!this.open) return;
+    if (Input.pressed('left') || Input.pressed('camL')) this.step(-1);
+    if (Input.pressed('right') || Input.pressed('camR')) this.step(1);
+    if (Input.wheel) this.step(Math.sign(Input.wheel));
+    if (Input.pressed('confirm') || Input.pressed('attack')) this.pick(this.sel);
+    if (Input.pressed('esc')) this.toggle(false);
+  }
+}
+// ============================================================================
+// 15 MAXI — the dog can leave his bicycle and ride a skateboard, then leave
+// the skateboard and walk. E cycles: bike → skateboard → on foot; on foot, E
+// next to the parked bike or board climbs back on.
+// ============================================================================
+const DOG_P = { walk: 1.5, run: 5.2, sprint: 8.8, crouch: 1.2, accel: 20, airAccel: 5, jumpV: 5.8, grav: 22, radius: 0.24, height: 0.7, ledge: 0 };
+
+function makeDog() {
+  const root = new THREE.Group(), body = grp(0, 0, 0, root), fur = mat('#a8692e'), light = mat('#e7c9a0'), dark = mat('#6b3f17'), black = mat('#1a1a1a');
+  const torso = grp(0, 0.42, 0, body); torso.add(sph(0.17, fur, 0, 0, 0, 1, 0.95, 1.9)); torso.add(sph(0.12, light, 0, -0.07, 0.12, 1, 0.75, 1.2));
+  const head = grp(0, 0.16, 0.36, torso); head.add(sph(0.13, fur, 0, 0, 0)); head.add(sph(0.075, light, 0, -0.04, 0.12, 1, 0.8, 1.3)); head.add(sph(0.026, black, 0, -0.01, 0.21));
+  head.add(sph(0.018, black, -0.05, 0.04, 0.11)); head.add(sph(0.018, black, 0.05, 0.04, 0.11));
+  head.add(sph(0.135, mat('#e63946', { roughness: 0.4 }), 0, 0.05, -0.01, 1, 0.75, 1.05)); // helmet
+  const ears = []; for (const s of [-1, 1]) { const e = grp(s * 0.1, 0.06, 0, head); e.add(bx(0.05, 0.16, 0.09, dark, 0, 0, 0, true)); e.rotation.z = s * 0.3; ears.push(e); }
+  const tongue = bx(0.04, 0.012, 0.07, mat('#e0607e'), 0, -0.09, 0.16); head.add(tongue);
+  const legs = []; for (const [x, z] of [[-0.09, 0.2], [0.09, 0.2], [-0.09, -0.22], [0.09, -0.22]]) { const l = grp(x, 0.36, z, body); l.add(bx(0.07, 0.34, 0.08, fur, 0, 0, 0, true)); l.add(bx(0.08, 0.03, 0.1, light, 0, -0.35, 0.02)); legs.push(l); }
+  const tail = grp(0, 0.06, -0.32, torso); tail.add(bx(0.04, 0.04, 0.22, fur, 0, 0, -0.11)); tail.rotation.x = -0.7;
+  root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  const rig = { kind: 'dog', root, body, torso, head, legs, ears, tail, tongue, ph: 0 };
+  rig.animate = (s, dt) => {
+    const sp = s.speed || 0, t = performance.now(); body.rotation.set(0, 0, 0); torso.position.y = 0.42; torso.rotation.set(0, 0, 0);
+    if (s.mode === 'skate') { legs.forEach((l, i) => (l.rotation.x = i < 2 ? -0.15 : 0.15)); torso.position.y = 0.4 + Math.sin(t * 0.004) * 0.01; body.rotation.z = -(s.lean || 0) * 0.6; }
+    else if (s.mode === 'air') { legs[0].rotation.x = legs[1].rotation.x = -0.8; legs[2].rotation.x = legs[3].rotation.x = 0.7; }
+    else if (sp > 0.1) { rig.ph += dt * (4 + sp * 2.2); const g = Math.sin(rig.ph), a = clamp(0.35 + sp / 9, 0.35, 1);
+      if (sp > 5.5) { legs[0].rotation.x = legs[1].rotation.x = -g * a; legs[2].rotation.x = legs[3].rotation.x = g * a; torso.rotation.x = g * 0.1; }
+      else { legs[0].rotation.x = legs[3].rotation.x = -g * a; legs[1].rotation.x = legs[2].rotation.x = g * a; } torso.position.y = 0.42 + Math.abs(Math.sin(rig.ph)) * 0.025; }
+    else legs.forEach((l) => (l.rotation.x = 0));
+    if (s.armed) { torso.rotation.x = -1.0; torso.position.y = 0.55; legs[0].rotation.x = legs[1].rotation.x = -1.1; head.rotation.x = 0.9; } else head.rotation.x = 0;
+    tail.rotation.y = Math.sin(t * 0.018) * 0.7; ears.forEach((e, i) => (e.rotation.x = -0.2 - Math.min(1, sp * 0.1) + Math.sin(t * 0.02 + i) * 0.05)); tongue.position.y = -0.09 + Math.sin(t * 0.03) * 0.01;
+  };
+  return rig;
+}
+function makeSkate() {
+  const root = new THREE.Group(), lean = grp(0, 0, 0, root), deckM = mat('#2b2d42', { roughness: 0.6 }), grip = mat('#151515', { roughness: 0.95 }), wheelM = mat('#f2e8cf', { roughness: 0.5 }), metal = mat('#9aa0a6', { metalness: 0.8, roughness: 0.3 });
+  const deck = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.025, 0.8, 2, 0.01), deckM); deck.position.y = 0.11; lean.add(deck);
+  const gt = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.004, 0.72), grip); gt.position.y = 0.125; lean.add(gt);
+  const graphic = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.003, 0.5), mat('#ef476f')); graphic.position.y = 0.097; lean.add(graphic);
+  const mkTruck = (z) => { const t = grp(0, 0.065, z, lean); const ax = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.2, 8), metal); ax.rotation.z = Math.PI / 2; t.add(ax);
+    for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 12), wheelM); w.rotation.z = Math.PI / 2; w.position.x = s * 0.1; t.add(w); } return t; };
+  const rear = mkTruck(-0.27), steer = grp(0, 0, 0, lean), front = mkTruck(0.27); steer.add(front); lean.remove(front); steer.add(front);
+  const crank = grp(0, 0, 0, lean); root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return { root, lean, rear, front, steer, crank };
+}
+
+const DogModes = {
+  init(game, ch) {
+    ch.dogMode = 'bike'; ch.bikeRig = ch.rig; ch.dogRig = makeDog(); ch.dogRig.root.rotation.order = 'YXZ'; ch.dogRig.root.visible = false; game.scene.add(ch.dogRig.root);
+    const sm = makeSkate(); game.scene.add(sm.root); ch.skate = new Bike(sm, ch.pos.x, ch.pos.z, ch.yaw); ch.skate.skate = true; sm.root.visible = false;
+  },
+  setDogParts(ch, on) { const r = ch.bikeRig; r.dog.visible = on; for (const m of [...r.arms, ...r.legs]) m.visible = on; },
+  cycle(game, ch) {
+    const near = (o, d) => Math.hypot(o.pos.x - ch.pos.x, o.pos.z - ch.pos.z) < d;
+    if (ch.dogMode === 'bike') { // hop off, kick the board down, keep rolling
+      if (Math.abs(ch.bike.v) > 6) { ch.hint = 'Ngadalëso për të zbritur'; return; }
+      this.setDogParts(ch, false); const b = ch.bike, s = ch.skate; s.pos.x = b.pos.x + Math.cos(b.yaw) * 0.9; s.pos.z = b.pos.z - Math.sin(b.yaw) * 0.9; s.pos.y = b.pos.y; s.yaw = b.yaw; s.v = Math.max(0, b.v * 0.6);
+      b.v = 0; s.model.root.visible = true; ch.dogMode = 'skate'; this.useDogRig(ch); game.combat.toast('🛹 Maxi në skateboard'); }
+    else if (ch.dogMode === 'skate') { ch.pos.x = ch.skate.pos.x - Math.cos(ch.skate.yaw) * 0.5; ch.pos.z = ch.skate.pos.z + Math.sin(ch.skate.yaw) * 0.5; ch.pos.y = ch.skate.pos.y; ch.yaw = ch.skate.yaw; ch.skate.v = 0;
+      ch.vel.x = ch.vel.y = ch.vel.z = 0; ch.state = 'ground'; ch.dogMode = 'foot'; game.combat.toast('🐕 Maxi në këmbë (E pranë biçikletës / skateboard-it)'); }
+    else { if (near(ch.bike, 2.2)) { ch.dogMode = 'bike'; ch.bike.yaw = ch.yaw; ch.bike.v = 0; this.setDogParts(ch, true); ch.dogRig.root.visible = false; ch.rig = ch.bikeRig; ch.rig.root.visible = true; game.combat.toast('🚲 Maxi në biçikletë'); }
+      else if (near(ch.skate, 1.8)) { ch.dogMode = 'skate'; ch.skate.yaw = ch.yaw; this.useDogRig(ch); game.combat.toast('🛹 Maxi në skateboard'); }
+      else game.combat.toast('Shko pranë biçikletës ose skateboard-it'); }
+  },
+  useDogRig(ch) { ch.rig = ch.dogRig; ch.rig.root.visible = true; ch.bikeRig.root.visible = true; },
+  update(game, ch, dt, input) {
+    const ctx = game.ctx;
+    if (input && input.pressed('interact')) this.cycle(game, ch);
+    poseBike(ch.bike); // the bicycle stays where Maxi left it
+    if (ch.dogMode === 'bike') return false; // regular bicycle path in Game.updateChar
+    const s = ch.skate;
+    if (ch.dogMode === 'skate') {
+      updateBike(s, dt, input, ctx, { vmax: 6.5, hardVmax: 9.5, onCrash: () => { this.cycle(game, ch); ch.state = 'down'; ch.stateT = 0; game.shake(0.3); } });
+      if (ch.dogMode !== 'skate') return true;
+      poseBike(s); s.model.lean.rotation.z = -s.lean * 0.5; s.model.root.rotation.z = 0;
+      ch.pos.x = s.pos.x; ch.pos.y = s.pos.y; ch.pos.z = s.pos.z; ch.yaw = s.yaw; ch.vel.x = Math.sin(s.yaw) * s.v; ch.vel.z = Math.cos(s.yaw) * s.v;
+      ch.rig.root.position.set(s.pos.x, s.pos.y + 0.13, s.pos.z); ch.rig.root.rotation.set(0, s.yaw, 0);
+      ch.anim = { mode: s.grounded ? 'skate' : 'air', speed: Math.abs(s.v), lean: s.lean, armed: ch.armed };
+      if (Math.abs(s.v) > 3) game.peds.carSweep({ x: s.pos.x, z: s.pos.z, vx: ch.vel.x * 0.3, vz: ch.vel.z * 0.3, yaw: s.yaw }, ctx);
+      return true;
+    }
+    poseBike(s);
+    updateFooted(ch, dt, input, ctx, DOG_P);
+    return true;
+  },
+};
 // ============================================================================
 // 10 MAIN — game state, character switching, vehicle entry/exit, loop, boot.
 // ============================================================================
@@ -3855,11 +4098,11 @@ class Game {
     this.combat = new Combat(this); for (const [id, x, z] of this.pendingPickups) this.combat.addPickup(id, x, z);
     this.motos = new MotoFleet(this); this.minigames = new Minigames(this);
     this.grass = this.photo ? null : new Grass(this); this.clouds = new Clouds(this.scene);
-    const rex = this.chars[4]; rex.bike = new Bike(rex.rig.bike, rex.pos.x, rex.pos.z, yaw0); rex.bike.rider = rex; rex.bike.pos.y = rex.pos.y;
+    const rex = this.chars[4]; rex.bike = new Bike(rex.rig.bike, rex.pos.x, rex.pos.z, yaw0); rex.bike.rider = rex; rex.bike.pos.y = rex.pos.y; DogModes.init(this, rex);
     this.racks.slots[0].x = at(8, -5)[0]; this.racks.slots[0].z = at(8, -5)[1]; this.racks.slots[0].yaw = yaw0 + 0.3; this.racks.refresh();
     this.activeIdx = 0; this.active = this.chars[0];
     this.camRig = new CameraRig(this.camera, this.world); this.camRig.yaw = yaw0;
-    this.hud = new HUD(this); this.hud.setActive(0);
+    this.hud = new HUD(this); this.hud.setActive(0); this.help = new HelpUI(); this.locker = new LockerUI(this);
     this.ctx = { world: this.world, game: this, particles: this.env.particles, audio: this.audio, peds: this.peds, chars: this.chars, active: this.active, camYaw: 0, camPitch: 0, time: 0, playerCar: null };
     this.carInput = { thr: 0, brk: 0, steer: 0, hand: false };
     this.timer = THREE.Timer ? new THREE.Timer() : null; if (this.timer && this.timer.connect) this.timer.connect(document);
@@ -3940,7 +4183,7 @@ class Game {
   // ---------- per-character update ----------
   updateChar(ch, dt, input) {
     const ctx = this.ctx; const slot = this.combat ? this.combat.current(ch) : null;
-    ch.armed = !!slot; ch.armedGun = !!slot && WEAPONS[slot.id].kind === 'gun' && ch === this.active;
+    ch.armed = !!slot && (ch.type !== 'cat' || ch.aimT > 0); ch.armedGun = !!slot && WEAPONS[slot.id].kind === 'gun' && ch === this.active && (ch.type !== 'cat' || ch.aimT > 0);
     if (ch.hp <= 0) { if (ch.state !== 'vehicle' && ch.rig.animate) { ch.anim = { mode: 'down', speed: 0 }; ch.syncRig && ch.syncRig(); } return; }
     if (ch.state === 'vehicle' || ch.state === 'bike') { if (ch.hintT > 0) ch.hintT -= dt; else ch.hint = ''; }
     if (ch.state === 'vehicle') {
@@ -3963,6 +4206,7 @@ class Game {
     }
     if (ch.type === 'pelican') return updatePelican(ch, dt, input, ctx);
     if (ch.type === 'dogbike') {
+      if (DogModes.update(this, ch, dt, input)) return;
       const b = ch.bike; updateBike(b, dt, input, ctx, { vmax: 9.5, hardVmax: 13.5, onCrash: () => this.shake(0.5) });
       poseBike(b); ch.pos.x = b.pos.x; ch.pos.y = b.pos.y; ch.pos.z = b.pos.z; ch.yaw = b.yaw; ch.vel.x = Math.sin(b.yaw) * b.v; ch.vel.z = Math.cos(b.yaw) * b.v;
       ch.rig.crankA = b.crankA; ch.rig.wheelA = b.wheelA; ch.anim = { speed: Math.abs(b.v), steer: b.steer, lean: b.lean };
@@ -3977,9 +4221,10 @@ class Game {
     dt = Math.min(dt, 0.05); this.fps = damp(this.fps, 1 / Math.max(dt, 1e-3), 3, dt);
     Input.poll(this.time);
     // global actions
-    if (Input.pressed('help')) $('help').style.display = $('help').style.display === 'block' ? 'none' : 'block';
+    if (Input.pressed('help')) this.help.toggle();
+    this.locker.update();
     if (Input.pressed('map')) this.hud.openBig(!this.hud.bigOpen);
-    if (Input.pressed('esc')) { this.hud.openBig(false); $('help').style.display = 'none'; }
+    if (Input.pressed('esc')) { this.hud.openBig(false); this.help.toggle(false); }
     if (Input.pressed('pause')) this.paused = !this.paused;
     if (Input.pressed('time')) this.env.timeLapse = !this.env.timeLapse;
     if (Input.pressed('hourUp')) this.env.hour += 1; if (Input.pressed('hourDown')) this.env.hour -= 1;
@@ -3996,8 +4241,9 @@ class Game {
         else { this.active.hint = 'Loading Google Earth here…'; if (P.t > 25) this.pendingTP = null; } }
       if (this.photo) { this.rackT = (this.rackT || 0) - dt; if (this.rackT <= 0) { this.rackT = 2; this.racks.refresh(); } }
       for (let s = 0; s < steps; s++) {
-        for (const ch of this.chars) if (!(this.pendingTP && ch === this.active)) this.updateChar(ch, sdt, ch === this.active ? Input : null);
-        if (s === 0) { this.combat.update(sdt); this.minigames.update(sdt); Input.edge.clear(); Input.gpEdge.clear(); Input.touch.edge.clear(); }
+        const uiOpen = this.locker.open || this.help.open;
+        for (const ch of this.chars) if (!(this.pendingTP && ch === this.active)) this.updateChar(ch, sdt, ch === this.active && !uiOpen ? Input : null);
+        if (s === 0) { if (this.locker.open || this.help.open) { Input.edge.clear(); Input.touch.edge.clear(); } this.combat.update(sdt); this.minigames.update(sdt); Input.edge.clear(); Input.gpEdge.clear(); Input.touch.edge.clear(); }
       }
       for (const ch of this.chars) if (ch.state !== 'vehicle' && ch.state !== 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
       for (const ch of this.chars) if (ch.state === 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
@@ -4033,7 +4279,7 @@ class Game {
   let fileData = null;
   const btn = $('btn-play');
   btn.disabled = false; btn.textContent = 'Play'; setStatus(IS_TOUCH ? 'Ready. Mobile controls enabled — play in landscape.' : 'Ready.');
-  $('btn-help').onclick = () => { $('help').style.display = $('help').style.display === 'block' ? 'none' : 'block'; };
+  const preHelp = new HelpUI();
   $('osm-file').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return; setStatus(`Reading ${f.name} (${(f.size / 1e6).toFixed(1)} MB)…`);
     try { fileData = JSON.parse(await f.text()); setStatus(`OSM file loaded (${fileData.elements.length} elements). Press Play.`); } catch (err) { fileData = null; setStatus('Could not use that file: ' + err.message); }

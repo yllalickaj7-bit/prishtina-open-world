@@ -39,10 +39,54 @@ function makeRoadTextures() {
   };
 }
 
+
+// Facade atlas: 24 window variants in 6 families + 8 shopfronts, drawn once on a canvas.
+let FACADE_TEX = null;
+function facadeTexture() {
+  if (FACADE_TEX) return FACADE_TEX;
+  const R = mulberry32(2024), S = 128;
+  const shopNames = ['MARKET', 'KAFE', 'FARMACI', 'BUKË', 'TELEFONA', 'ARGJENDARI', 'PICERI', 'BANKA', 'LIBRARI', 'MODA', 'SALLON', 'QEBAPTORE'];
+  FACADE_TEX = canvasTex(S * 8, S * 4, (g) => {
+    g.clearRect(0, 0, S * 8, S * 4);
+    const fams = [{ fr: '#f2f2ef', w: 5 }, { fr: '#5a3a24', w: 6 }, { fr: '#9aa1a8', w: 4, balc: true }, { fr: '#7b5b3a', w: 6, shut: true }, { fr: '#1d1f22', w: 3, tall: true }, { fr: '#e8e6e0', w: 5, ac: true }];
+    for (let t = 0; t < 24; t++) {
+      const f = fams[(t / 4) | 0], col = t % 8, row = (t / 8) | 0, x0 = col * S, y0 = row * S;
+      const L = x0 + S * 0.2, Rr = x0 + S * 0.8, T = y0 + S * (f.tall ? 0.1 : 0.15), B = y0 + S * 0.7, W = Rr - L, H = B - T;
+      // glass with a sky reflection
+      const gr = g.createLinearGradient(L, T, Rr, B); gr.addColorStop(0, '#5f7385'); gr.addColorStop(0.45, '#26323c'); gr.addColorStop(1, '#141a20'); g.fillStyle = gr; g.fillRect(L, T, W, H);
+      g.fillStyle = 'rgba(255,255,255,.10)'; g.beginPath(); g.moveTo(L + W * 0.15, T); g.lineTo(L + W * 0.45, T); g.lineTo(L + W * 0.1, B); g.lineTo(L, B); g.closePath(); g.fill();
+      // interior: curtains / blinds / lamp / plant
+      const v = t % 4, hue = (R() * 360) | 0;
+      if (v === 0) { g.fillStyle = `hsl(${hue},35%,62%)`; g.fillRect(L, T, W * 0.28, H); g.fillRect(Rr - W * 0.28, T, W * 0.28, H); }
+      else if (v === 1) { g.fillStyle = 'rgba(225,220,205,.85)'; for (let y = T; y < T + H * (0.35 + R() * 0.5); y += 5) g.fillRect(L, y, W, 3); }
+      else if (v === 2) { g.fillStyle = 'rgba(250,240,220,.75)'; g.fillRect(L, T, W, H * 0.4); g.fillStyle = '#2f6b2a'; g.beginPath(); g.arc(L + W * 0.75, B - 10, 9, 0, 6.3); g.fill(); }
+      else { g.fillStyle = `hsla(${hue},25%,30%,.6)`; g.fillRect(L + W * 0.55, T + H * 0.3, W * 0.3, H * 0.7); }
+      // frame & mullions
+      g.strokeStyle = f.fr; g.lineWidth = f.w; g.strokeRect(L, T, W, H); g.lineWidth = f.w * 0.7; g.beginPath(); g.moveTo(L + W / 2, T); g.lineTo(L + W / 2, B); if (!f.tall) { g.moveTo(L, T + H * 0.3); g.lineTo(Rr, T + H * 0.3); } g.stroke();
+      g.fillStyle = 'rgba(235,232,225,.95)'; g.fillRect(L - 5, B, W + 10, 6); // sill
+      if (f.shut) { g.fillStyle = `hsl(${[100, 20, 200, 35][v]},30%,35%)`; for (const sx of [L - W * 0.34, Rr + 2]) { g.fillRect(sx, T, W * 0.32, H); g.fillStyle = 'rgba(0,0,0,.25)'; for (let y = T + 4; y < B; y += 6) g.fillRect(sx, y, W * 0.32, 2); g.fillStyle = `hsl(${[100, 20, 200, 35][v]},30%,35%)`; } }
+      if (f.balc) { g.fillStyle = 'rgba(205,205,200,1)'; g.fillRect(x0 + 6, y0 + S * 0.86, S - 12, 6); g.fillStyle = 'rgba(40,42,46,.9)'; for (let x = x0 + 8; x < x0 + S - 8; x += 7) g.fillRect(x, y0 + S * 0.72, 2, S * 0.14); g.fillRect(x0 + 6, y0 + S * 0.71, S - 12, 3);
+        if (v % 2) { g.fillStyle = '#3d7a33'; g.beginPath(); g.arc(x0 + 22, y0 + S * 0.7, 8, 0, 6.3); g.fill(); } if (v === 3) { g.fillStyle = '#c94'; g.fillRect(x0 + 70, y0 + S * 0.62, 26, 14); } }
+      if (f.ac && v % 2 === 0) { g.fillStyle = '#e9e9e6'; g.fillRect(L + W * 0.15, B + 10, W * 0.7, 22); g.strokeStyle = '#9a9a96'; g.lineWidth = 2; g.strokeRect(L + W * 0.15, B + 10, W * 0.7, 22); g.beginPath(); g.arc(L + W * 0.5, B + 21, 8, 0, 6.3); g.stroke(); }
+    }
+    for (let k = 0; k < 8; k++) { // shopfronts (ground floor)
+      const x0 = k * S, y0 = 3 * S, hue = (R() * 360) | 0, name = shopNames[(R() * shopNames.length) | 0];
+      g.fillStyle = `hsl(${hue},55%,28%)`; g.fillRect(x0, y0, S, S * 0.2);
+      g.fillStyle = '#fff'; g.font = `bold ${name.length > 8 ? 13 : 17}px system-ui`; g.textAlign = 'center'; g.fillText(name, x0 + S / 2, y0 + S * 0.15);
+      const gr = g.createLinearGradient(x0, y0 + S * 0.25, x0, y0 + S); gr.addColorStop(0, '#2c3a44'); gr.addColorStop(1, '#151c22'); g.fillStyle = gr; g.fillRect(x0 + 6, y0 + S * 0.24, S - 12, S * 0.76 - 6);
+      g.fillStyle = `hsla(${(hue + 40) % 360},40%,60%,.55)`; for (let i = 0; i < 6; i++) g.fillRect(x0 + 12 + R() * (S - 40), y0 + S * 0.55 + R() * 30, 8 + R() * 14, 10 + R() * 20); // goods
+      g.fillStyle = `hsl(${hue},45%,45%)`; for (let i = 0; i < 8; i++) { g.beginPath(); g.moveTo(x0 + i * 16, y0 + S * 0.2); g.lineTo(x0 + i * 16 + 16, y0 + S * 0.2); g.lineTo(x0 + i * 16 + 8, y0 + S * 0.27); g.fill(); } // awning scallops
+      g.strokeStyle = '#30343a'; g.lineWidth = 4; g.strokeRect(x0 + 6, y0 + S * 0.24, S - 12, S * 0.76 - 6); g.beginPath(); g.moveTo(x0 + S * 0.62, y0 + S * 0.24); g.lineTo(x0 + S * 0.62, y0 + S); g.stroke();
+    }
+  });
+  FACADE_TEX.wrapS = FACADE_TEX.wrapT = THREE.ClampToEdgeWrapping; FACADE_TEX.repeat.set(1, 1); FACADE_TEX.anisotropy = 4;
+  return FACADE_TEX;
+}
+
 function patchBuildingMaterial(mat) {
   mat.customProgramCacheKey = () => 'pow-building-' + (mat.vertexColors ? 'vc' : 'ic');
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uNight = WorldUniforms.uNight; sh.uniforms.uWet = WorldUniforms.uWet;
+    sh.uniforms.uNight = WorldUniforms.uNight; sh.uniforms.uWet = WorldUniforms.uWet; sh.uniforms.uFacade = { value: facadeTexture() };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aInfo;\nvarying vec3 vWPos;\nvarying vec3 vWN;\nvarying vec2 vInfo;\nvarying float vTop;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -59,13 +103,13 @@ function patchBuildingMaterial(mat) {
         #endif`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uNight; uniform float uWet; varying vec3 vWPos; varying vec3 vWN; varying vec2 vInfo; varying float vTop;
+        uniform float uNight; uniform float uWet; uniform sampler2D uFacade; varying vec3 vWPos; varying vec3 vWN; varying vec2 vInfo; varying float vTop;
         float bhash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
-        float gGlass; float gRoof;`)
+        float gGlass; float gRoof; vec3 gFac = vec3(0.0);`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           float isWall = 1.0 - step(0.5, abs(vWN.y));
-          vec2 td = normalize(vec2(-vWN.z, vWN.x) + 1e-5);
+          vec2 td = normalize(vec2(vWN.z, -vWN.x) + 1e-5);
           float fu = dot(vWPos.xz, td);
           float fy = vWPos.y - vInfo.y;
           float colW = 3.0 + floor(fract(vInfo.x * 7.31) * 3.0) * 0.7;
@@ -86,10 +130,18 @@ function patchBuildingMaterial(mat) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.92, 0.9), frame * 0.85);
           vec3 glassCol = vec3(0.09, 0.12, 0.15) + 0.07 * vec3(bhash(floor(vec3(fu / colW, fy / 3.2, vInfo.x)))) + (st == 2.0 ? vec3(0.05, 0.1, 0.14) : vec3(0.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, glassCol, gGlass);
-          // shop awnings above the ground floor
-          float awn = isWall * step(2.9, fy) * (1.0 - step(3.35, fy)) * step(0.35, fract(vInfo.x * 3.7));
-          vec3 awc = 0.5 + 0.45 * cos(6.2831 * (fract(vInfo.x * 5.3) + vec3(0.0, 0.33, 0.67)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, awc * 0.8, awn);
+          // detailed window / shopfront artwork from the facade atlas
+          if (st != 2.0 && isWall > 0.5) {
+            vec2 gcell = vec2(fu / colW, fy / 3.2); vec2 cid = floor(gcell); vec2 cuv = clamp(fract(gcell), 0.02, 0.98);
+            float ground = 1.0 - step(3.2, fy); float hasShop = step(0.35, fract(vInfo.x * 3.7));
+            float fam = floor(fract(vInfo.x * 7.77) * 6.0), vr = floor(bhash(vec3(cid, vInfo.x * 5.0)) * 4.0);
+            float tile = ground > 0.5 ? 24.0 + floor(bhash(vec3(cid.x, 7.0, vInfo.x)) * 8.0) : fam * 4.0 + vr;
+            vec2 auv = vec2((mod(tile, 8.0) + cuv.x) / 8.0, (3.0 - floor(tile / 8.0) + cuv.y) / 4.0);
+            vec2 gd = gcell / vec2(8.0, 4.0);
+            vec4 fac = textureGrad(uFacade, auv, dFdx(gd), dFdy(gd));
+            float use = (ground > 0.5 ? hasShop * step(0.5, fy) : 1.0);
+            diffuseColor.rgb = mix(diffuseColor.rgb, fac.rgb, fac.a * use); gFac = fac.rgb * fac.a * use;
+          }
           float band = isWall * (1.0 - step(0.05, fract(fy / 3.2))) * 0.18;
           diffuseColor.rgb *= 1.0 - band;
           // parapet & weathering
@@ -105,11 +157,12 @@ function patchBuildingMaterial(mat) {
         metalnessFactor = mix(metalnessFactor, 0.55, gGlass);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
-          vec2 td2 = normalize(vec2(-vWN.z, vWN.x) + 1e-5);
+          vec2 td2 = normalize(vec2(vWN.z, -vWN.x) + 1e-5);
           float fu2 = dot(vWPos.xz, td2); float fy2 = vWPos.y - vInfo.y;
           float colW2 = 3.0 + floor(fract(vInfo.x * 7.31) * 3.0) * 0.7;
-          float lit2 = step(0.58, bhash(floor(vec3(fu2 / colW2, fy2 / 3.2, vInfo.x * 91.0))));
-          totalEmissiveRadiance += gGlass * lit2 * uNight * vec3(1.0, 0.76, 0.45) * 1.1;
+          float lit2 = step(0.55, bhash(floor(vec3(fu2 / colW2, fy2 / 3.2, vInfo.x * 91.0))));
+          vec3 warm = mix(vec3(1.0, 0.72, 0.4), vec3(0.75, 0.85, 1.0), step(0.85, bhash(floor(vec3(fu2 / colW2, fy2 / 3.2, vInfo.x * 13.0)))));
+          totalEmissiveRadiance += gGlass * lit2 * uNight * warm * (0.35 + 1.6 * clamp(gFac + 0.15, 0.0, 1.0));
         }`);
   };
   return mat;
@@ -378,6 +431,11 @@ class World {
             const color = zone === 2 && R() < 0.5 ? palette[(R() * 4) | 0] : palette[(R() * palette.length) | 0];
             this.addCollider(pts, base, top);
             boxes.push({ cx, cz, yaw: Math.atan2(-e.uz, e.ux), w, d, base, top, color, seed: R() });
+            if (zone < 2 && floors >= 6 && R() < 0.38) { // setback tower / penthouse on the podium
+              const w2 = w * (0.5 + R() * 0.3), d2 = d * (0.5 + R() * 0.3), up = (2 + Math.floor(R() * 6)) * 3.2, top2 = top + up;
+              const pts2 = this.rectPts(cx, cz, e.ux, e.uz, w2, d2); this.addCollider(pts2, top - 0.3, top2);
+              boxes.push({ cx, cz, yaw: Math.atan2(-e.uz, e.ux), w: w2, d: d2, base: top - 0.2, top: top2, color: R() < 0.5 ? color : palette[(R() * palette.length) | 0], seed: R(), ground: terrainH(cx, cz) - (top - terrainH(cx, cz)) * 0 });
+            }
             if (zone === 2 && floors <= 3 && R() < 0.75) roofs.push({ cx, cz, yaw: Math.atan2(-e.uz, e.ux), w: w + 0.6, d: d + 0.6, y: top, h: 1.6 + R() * 1.6, color: roofPal[(R() * roofPal.length) | 0] });
           }
           s += w + (zone === 2 ? 3 + R() * 7 : 0.5 + R() * 4);
