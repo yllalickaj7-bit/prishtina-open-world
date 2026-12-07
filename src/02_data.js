@@ -15,6 +15,7 @@ const ROAD_CLASS = {
   service:     { width: 6,  speed: 6,  lanes: 1, sidewalk: 0,   cars: true },
   pedestrian:  { width: 16, speed: 0,  lanes: 0, sidewalk: 0,   cars: false },
   footway:     { width: 3,  speed: 0,  lanes: 0, sidewalk: 0,   cars: false },
+  raceway:     { width: 16, speed: 0,  lanes: 0, sidewalk: 0,   cars: false },
 };
 
 // Real landmark anchors (lat/lon). approx:true = position estimated, not sourced.

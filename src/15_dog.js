@@ -3,7 +3,7 @@
 // the skateboard and walk. E cycles: bike → skateboard → on foot; on foot, E
 // next to the parked bike or board climbs back on.
 // ============================================================================
-const DOG_P = { walk: 1.5, run: 5.2, sprint: 8.8, crouch: 1.2, accel: 20, airAccel: 5, jumpV: 5.8, grav: 22, radius: 0.24, height: 0.7, ledge: 0 };
+const DOG_P = { walk: 1.5, run: 5.2, sprint: 8.8, crouch: 1.2, accel: 14, decel: 16, turn: 15, airAccel: 5, jumpV: 5.8, grav: 22, radius: 0.24, height: 0.7, ledge: 0 };
 
 function makeDog() {
   const root = new THREE.Group(), body = grp(0, 0, 0, root), fur = mat('#a8692e'), light = mat('#e7c9a0'), dark = mat('#6b3f17'), black = mat('#1a1a1a');

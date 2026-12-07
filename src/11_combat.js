@@ -130,7 +130,7 @@ class Combat {
       else if (hit.t < def.range) for (let i = 0; i < 3; i++) g.env.particles.emit(end.x, end.y, end.z, (this.R() - .5) * 2, this.R() * 2, (this.R() - .5) * 2, 0.4, 0.15, 0.8, 0.75, 0.6, 0.8, 0.5);
     }
     this.flash.position.copy(from); this.flash.intensity = 60; g.audio.gun(def === WEAPONS.shotgun ? 1.4 : def === WEAPONS.rifle ? 0.9 : 1); g.shake(def === WEAPONS.shotgun ? 0.35 : 0.12);
-    g.peds.scare(ch.pos.x, ch.pos.z, 45); if (g.net) g.net.sendShot(from, dir);
+    g.peds.scare(ch.pos.x, ch.pos.z, 45, 0, 0, -2, true); if (g.net) g.net.sendShot(from, dir);
     ch.yaw = g.camRig.yaw;
   }
   raycastTargets(o, d, range, skip, shooter) {
@@ -152,13 +152,14 @@ class Combat {
     else if (hit.kind === 'car') { ref.health = Math.max(0, ref.health - dmg * 0.6); if (ref.mode === 'traffic') { ref.mode = 'loose'; ref.loseT = 0; } g.env.particles.emit(ref.x, ref.y + 1, ref.z, 0, 1, 0, 0.3, 0.2, 1, 0.8, 0.4, 1, 0); }
     else if (hit.kind === 'animal') { ref.state = 'flee'; ref.t = 3; ref.tx = ref.x + dir.x * 20; ref.tz = ref.z + dir.z * 20; }
     else if (hit.kind === 'char') this.damageChar(ref, dmg, from.name);
-    else if (hit.kind === 'remote' && g.net) g.net.sendHit(ref.id, dmg);
+    else if (hit.kind === 'remote' && g.net) { g.net.sendHit(ref.id, dmg); if (g.hitfx) { ref.hpLocal = Math.max(0, (ref.hp ?? 100) - dmg); g.hitfx.number(ref.pos.x, ref.pos.y + 2.2, ref.pos.z, dmg, ref.hpLocal <= 0); g.hitfx.bar(ref, ref.hpLocal); } }
   }
   damagePed(p, dmg, vx, vz) {
-    p.hp = (p.hp ?? 100) - dmg; const g = this.g;
+    p.hp = (p.hp ?? 100) - dmg; const g = this.g; const killed = p.hp <= 0 && !p.dead;
+    if (g.hitfx) { g.hitfx.number(p.x, p.y + (p.state === 3 ? 0.8 : 2.0), p.z, dmg, killed); if (!killed) g.hitfx.bar(p, p.hp); }
     for (let i = 0; i < 4; i++) g.env.particles.emit(p.x, p.y + 1.1, p.z, (this.R() - .5) * 1.5, this.R() * 1.5, (this.R() - .5) * 1.5, 0.35, 0.12, 0.55, 0.05, 0.05, 0.9, 0.1);
     if (p.hp <= 0 && !p.dead) { p.dead = true; g.peds.knock(p, vx, vz, 3); p.t = 10; this.kills = (this.kills || 0) + 1; this.toast('☠ NPC down'); }
-    else if (!p.dead) g.peds.threat(p, p.x - vx, p.z - vz, 4);
+    else if (!p.dead) { g.peds.threat(p, p.x - vx, p.z - vz, 4); if (dmg >= 30 && Math.random() < 0.5) g.peds.knock(p, vx * 0.4, vz * 0.4, 2); }
   }
   damageChar(ch, dmg, byName = '') {
     if (ch.hp <= 0) return; ch.hurtT = 0; if (ch.armor > 0) { const a = Math.min(ch.armor, dmg * 0.6); ch.armor -= a; dmg -= a; } ch.hp -= dmg; if (ch === this.g.active) { this.g.shake(0.3); this.hurtFlash = 0.4; }
@@ -174,7 +175,7 @@ class Combat {
     const g = this.g, [fx, fz] = ch.facing(); let n = 0;
     for (const p of g.peds.p) { if (!p.active || p.dead) continue; const dx = p.x - ch.pos.x, dz = p.z - ch.pos.z, d = Math.hypot(dx, dz);
       if (d < range && (dx * fx + dz * fz) / (d || 1) > 0.3) { this.damagePed(p, dmg, fx * 3, fz * 3); if (!p.dead && dmg < 30) g.peds.knock(p, fx * 3, fz * 3, 4); n++; } }
-    if (g.net) for (const r of g.net.remotes.values()) { const dx = r.pos.x - ch.pos.x, dz = r.pos.z - ch.pos.z, d = Math.hypot(dx, dz); if (d < range + 0.3 && (dx * fx + dz * fz) / (d || 1) > 0.3) { g.net.sendHit(r.id, dmg); n++; } }
+    if (g.net) for (const r of g.net.remotes.values()) { const dx = r.pos.x - ch.pos.x, dz = r.pos.z - ch.pos.z, d = Math.hypot(dx, dz); if (d < range + 0.3 && (dx * fx + dz * fz) / (d || 1) > 0.3) { g.net.sendHit(r.id, dmg); if (g.hitfx) { r.hpLocal = Math.max(0, (r.hp ?? 100) - dmg); g.hitfx.number(r.pos.x, r.pos.y + 2.2, r.pos.z, dmg, r.hpLocal <= 0); g.hitfx.bar(r, r.hpLocal); } n++; } }
     if (n) { g.audio.thud(); g.shake(0.2); } g.peds.scare(ch.pos.x, ch.pos.z, 10); return n;
   }
   // ---- held weapon visuals ----

@@ -89,17 +89,21 @@ function makeSkinnedHuman(kind, tint = null) {
     body.rotation.set(0, 0, 0); body.position.set(0, 0, 0);
     let tw = { Idle: 1, Walk: 0, Run: 0 }, rate = 1;
     if (mode === 'walk' || mode === 'crouch' || mode === 'climb') {
-      if (sp < 0.2 && mode !== 'climb') tw = { Idle: 1, Walk: 0, Run: 0 };
-      else if (sp < 3.2 || mode === 'climb') { tw = { Idle: 0, Walk: 1, Run: 0 }; rate = mode === 'climb' ? 1 : clamp(sp / 1.6, 0.5, 1.8); }
-      else { const k = smooth(3.2, 4.6, sp); tw = { Idle: 0, Walk: 1 - k, Run: k }; rate = clamp(sp / 5.2, 0.8, 1.55); }
+      // clip playback is driven by real ground speed so feet don't slide (walk ≈ 1.5 m/s, run ≈ 4.0 m/s natural)
+      if (sp < 0.15 && mode !== 'climb') tw = { Idle: 1, Walk: 0, Run: 0 };
+      else if (mode === 'climb') { tw = { Idle: 0, Walk: 1, Run: 0 }; rate = 1; }
+      else { const k = smooth(2.2, 3.4, sp), wIdle = sp < 0.6 ? 1 - sp / 0.6 : 0; tw = { Idle: wIdle, Walk: (1 - k) * (1 - wIdle), Run: k * (1 - wIdle) };
+        rate = k > 0.5 ? clamp(sp / 4.0, 0.8, 1.75) : clamp(sp / 1.5, 0.6, 1.6); }
     } else if (mode === 'air' || mode === 'vault') { tw = { Idle: 0, Walk: 0, Run: 1 }; rate = 0.25; }
     else if (mode === 'roll') { tw = { Idle: 0, Walk: 0, Run: 1 }; rate = 0.6; }
     else if (mode === 'ride') { tw = { Idle: 1, Walk: 0, Run: 0 }; }
     for (const k in tw) { rig.w[k] = damp(rig.w[k], tw[k], 10, dt); act[k].setEffectiveWeight(rig.w[k]); act[k].timeScale = rate; }
     mixer.update(dt); root.updateMatrixWorld(true);
     // procedural overlays on top of the clips (world-space, so they work on every skeleton)
+    if (mode === 'walk' && sp > 2) { body.rotation.z = -(s.lean || 0); body.rotation.x = smooth(4, 7.5, sp) * 0.12; }
     if (mode === 'roll') { body.rotation.x = (s.t || 0) * TAU; body.position.y = 0.5 * Math.sin((s.t || 0) * Math.PI); }
     else if (mode === 'down') { body.rotation.x = -Math.PI / 2; body.position.y = 0.15; }
+    else if (mode === 'cower') { body.position.y = -0.35; bend('Spine', BEND_SIGN * 0.9); bend('LeftUpLeg', -BEND_SIGN * 1.4); bend('LeftLeg', BEND_SIGN * 2.0); bend('RightUpLeg', -BEND_SIGN * 1.4); bend('RightLeg', BEND_SIGN * 2.0); bend('LeftArm', -BEND_SIGN * 2.2); bend('RightArm', -BEND_SIGN * 2.2); }
     else if (mode === 'air') { bend('LeftUpLeg', -BEND_SIGN * 0.6); bend('LeftLeg', BEND_SIGN * 0.9); bend('RightUpLeg', -BEND_SIGN * 0.25); bend('RightLeg', BEND_SIGN * 0.5); }
     else if (mode === 'climb') { bend('LeftArm', 1.2, AX.z); bend('RightArm', -1.2, AX.z); }
     else if (mode === 'ride' || mode === 'sit') {

@@ -114,6 +114,7 @@ class HUD {
     else if (ch.state === 'climb') mode = 'climbing';
     if (ch.type === 'penguin') mode = ch.state === 'slide' ? 'belly-sliding' : 'waddling';
     if (ch.jet && ch.jet.on) extra = `🚀 Jetpack ${Math.round(ch.jet.fuel * 100)}%`;
+    if (g.artifacts) { const [af, at] = g.artifacts.count(); extra += (extra ? ' · ' : '') + `🏺 ${af}/${at}`; }
     if (g.net) extra += (extra ? ' · ' : '') + `🌐 ${g.net.status === 'online' ? g.net.remotes.size + 1 + ' online' : g.net.status}`;
     this.el['h-mode'].textContent = 'km/h · ' + mode; this.el['h-extra'].textContent = extra;
     const cb = g.combat, slot = cb.current(ch), def = slot ? WEAPONS[slot.id] : null;
@@ -146,6 +147,9 @@ class HUD {
     // other characters & landmarks
     const dot = (x, z, col, r) => { c.fillStyle = col; c.beginPath(); c.arc((x + WORLD_HALF) * k - X, (z + WORLD_HALF) * k - Z, r / zoom, 0, TAU); c.fill(); };
     for (const l of w.data.landmarks) dot(l.x, l.z, '#ff7a59', 3.2);
+    if (g.artifacts) for (const a of g.artifacts.list) if (!a.found && Math.abs(a.x - T.x) + Math.abs(a.z - T.z) < 260) dot(a.x, a.z, '#ffd36b', 3);
+    if (g.minigames.mode === 'race' && g.minigames.route[g.minigames.idx]) { const p = g.minigames.route[g.minigames.idx]; dot(p.x, p.z, '#4cc9f0', 6); }
+    if (g.circuit) { dot(g.circuit.portal.x, g.circuit.portal.z, '#e63946', 4.5); }
     g.chars.forEach((ch) => { if (ch !== g.active) { const t = g.camRig.targetInfo(ch); dot(t.x, t.z, '#4cc9f0', 4); } });
     c.save(); c.rotate(Math.atan2(Math.cos(T.heading), Math.sin(T.heading))); c.fillStyle = '#ffcf4a'; c.beginPath(); c.moveTo(7 / zoom, 0); c.lineTo(-5 / zoom, 4.5 / zoom); c.lineTo(-5 / zoom, -4.5 / zoom); c.closePath(); c.fill(); c.restore();
     c.restore();

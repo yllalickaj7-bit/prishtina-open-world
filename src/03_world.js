@@ -186,6 +186,7 @@ class World {
     const yieldUI = () => new Promise((r) => setTimeout(r, 0));
     this.data = data; this.quality = quality; this.rng = mulberry32(1912); this.photorealPlanned = photoreal;
     report('Terrain…'); await yieldUI(); this.buildTerrain(data);
+    if (!photoreal && !data.roads.some((r) => r.cls === 'raceway')) data.roads.push(trackRoad());
     report('Road graph (planarizing ' + data.roads.length + ' ways)…'); await yieldUI(); this.buildGraph(data.roads);
     if (!photoreal) {
       report('Road surfaces & sidewalks…'); await yieldUI(); this.buildRoadMeshes();
@@ -194,7 +195,7 @@ class World {
       if (data.buildings.length) this.buildFootprints(data.buildings);
       if (beforeBlocks) beforeBlocks();
       if (data.procedural) { report('City blocks…'); await yieldUI(); this.buildProcedural(data); }
-      report('Trees, lamps, benches…'); await yieldUI(); this.buildVegetation(data); this.buildFurniture();
+      report('Trees, lamps, benches…'); await yieldUI(); this.buildVegetation(data); this.buildFurniture(); buildStreetProps(this, this.game || { spawnAt: (s, o) => [-0.67 * s + 0.74 * o, 0.74 * s + 0.67 * o] });
     }
     report('Map…'); await yieldUI(); this.buildMinimap(data);
   }
@@ -308,7 +309,7 @@ class World {
     };
     for (const e of this.edges) {
       const A = this.nodes[e.a], Bn = this.nodes[e.b];
-      const key = e.cls === 'primary' ? 'primary' : (e.cls === 'secondary' || e.cls === 'tertiary') ? 'secondary'
+      const key = e.cls === 'raceway' ? 'plain' : e.cls === 'primary' ? 'primary' : (e.cls === 'secondary' || e.cls === 'tertiary') ? 'secondary'
         : e.cls === 'pedestrian' ? 'paving' : e.cls === 'footway' ? 'paving' : e.cls === 'service' ? 'plain' : 'residential';
       quadStrip(B(key), A.x, A.z, Bn.x, Bn.z, -e.halfW, e.halfW, e.car ? 0.06 : 0.09, 0, key === 'paving' ? 4 : 12, 0, key === 'paving' ? e.width / 4 : 1);
       if (e.sw > 0) {
@@ -327,7 +328,7 @@ class World {
       let need = n.deg !== 2;
       if (!need) { const e0 = this.edges[n.edges[0]], e1 = this.edges[n.edges[1]]; const d = Math.abs(e0.ux * e1.ux + e0.uz * e1.uz); need = d < 0.985; }
       if (!need) continue;
-      const anyCar = n.carDeg > 0, bk = B(anyCar ? 'plain' : 'paving'), r = n.maxHalfW + (n.deg >= 3 ? 0.6 : 0.05), seg = 18, base = bk.pos.length / 3;
+      const anyCar = n.carDeg > 0 || n.edges.some((id) => this.edges[id].cls === 'raceway'), bk = B(anyCar ? 'plain' : 'paving'), r = n.maxHalfW + (n.deg >= 3 ? 0.6 : 0.05), seg = 18, base = bk.pos.length / 3;
       bk.pos.push(n.x, terrainH(n.x, n.z) + (anyCar ? 0.075 : 0.1), n.z); bk.uv.push(0.5, 0.5);
       for (let i = 0; i <= seg; i++) { const a = (i / seg) * TAU, x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r;
         bk.pos.push(x, terrainH(x, z) + (anyCar ? 0.075 : 0.1), z); bk.uv.push(0.5 + Math.cos(a) * r / 8, 0.5 + Math.sin(a) * r / 8); }
@@ -400,7 +401,7 @@ class World {
       for (const l of lms) { const rr = l.kind === 'stadium' ? 120 : l.kind === 'palace' ? 100 : l.kind === 'park' ? 0 : 45; if (rr && Math.hypot(x - l.x, z - l.z) < rr) return true; }
       return false;
     };
-    const edges = this.edges.filter((e) => e.cls !== 'footway' && e.cls !== 'service');
+    const edges = this.edges.filter((e) => e.cls !== 'footway' && e.cls !== 'service' && e.cls !== 'raceway');
     // shuffle for spatially even fill when capped; center first
     edges.sort((a, b) => { const A = this.nodes[a.a], B = this.nodes[b.a]; return Math.hypot(A.x + 150, A.z - 300) - Math.hypot(B.x + 150, B.z - 300); });
     for (const e of edges) {
@@ -413,8 +414,9 @@ class World {
         while (s < e.len - e.trimB - 6 && boxes.length < cap) {
           const px = A.x + e.ux * s, pz = A.z + e.uz * s, r = Math.hypot(px + 150, pz - 300);
           const zone = r < 650 ? 0 : r < 1450 ? 1 : 2;
-          const w = zone === 0 ? 22 + R() * 26 : zone === 1 ? 16 + R() * 20 : 10 + R() * 8;
-          const d = zone === 0 ? 16 + R() * 18 : zone === 1 ? 12 + R() * 14 : 9 + R() * 5;
+          const arch = R(), lamella = zone === 1 && arch < 0.14, round = zone === 0 && arch > 0.95, lshape = zone < 2 && arch > 0.82 && arch <= 0.95;
+          const w = lamella ? 45 + R() * 30 : round ? 18 + R() * 6 : zone === 0 ? 22 + R() * 26 : zone === 1 ? 16 + R() * 20 : 10 + R() * 8;
+          const d = lamella ? 12 + R() * 2.5 : round ? w : zone === 0 ? 16 + R() * 18 : zone === 1 ? 12 + R() * 14 : 9 + R() * 5;
           const setback = zone === 2 ? 3 + R() * 4 : 1 + R() * 1.5;
           if (s + w > e.len - e.trimB) break;
           const nx = -e.uz * side, nz = e.ux * side, off = e.halfW + e.sw + setback + d / 2;
@@ -425,12 +427,19 @@ class World {
           if (ok) ok = this.roadClear(cx, cz) && !this.overlapsAny(pts, 0.8);
           if (ok) {
             let floors = zone === 0 ? 4 + Math.floor(R() * 9) : zone === 1 ? 3 + Math.floor(R() * 7) : 1 + Math.floor(R() * 3);
+            if (lamella) floors = 5 + Math.floor(R() * 6); if (round) floors = 12 + Math.floor(R() * 10);
             if (zone < 2 && R() < 0.07) floors = 12 + Math.floor(R() * 12);
             if (e.cls === 'primary' && zone === 2) floors += 1 + Math.floor(R() * 3);
             const base = this.minGround(pts) - 0.6, top = terrainH(cx, cz) + floors * 3.2 + 0.4;
             const color = zone === 2 && R() < 0.5 ? palette[(R() * 4) | 0] : palette[(R() * palette.length) | 0];
             this.addCollider(pts, base, top);
-            boxes.push({ cx, cz, yaw: Math.atan2(-e.uz, e.ux), w, d, base, top, color, seed: R() });
+            if (round) { (this.rounds ||= []).push({ cx, cz, r: w / 2, base, top, color: palette[(R() * 4) | 0], seed: 0.4 + R() * 0.02 }); s += w + 2; continue; }
+            boxes.push({ cx, cz, yaw: Math.atan2(-e.uz, e.ux), w, d, base, top, color, seed: lamella ? 0.074 + R() * 0.0005 : R() });
+            if (lshape) { // a wing running back from one end of the block
+              const wl = d * 0.9, dl = 10 + R() * 12, ex = cx + e.ux * (w / 2 - wl / 2) * (R() < 0.5 ? 1 : -1) + nx * (d / 2 + dl / 2), ez = cz + e.uz * (w / 2 - wl / 2) * (R() < 0.5 ? 1 : -1) + nz * (d / 2 + dl / 2);
+              const p2 = this.rectPts(ex, ez, e.ux, e.uz, wl, dl);
+              if (!this.overlapsAny(p2, 0.5) && this.roadClear(ex, ez)) { const t2 = top - Math.floor(R() * 3) * 3.2; this.addCollider(p2, base, t2); boxes.push({ cx: ex, cz: ez, yaw: Math.atan2(-e.uz, e.ux), w: wl, d: dl, base, top: t2, color, seed: R() }); }
+            }
             if (zone < 2 && floors >= 6 && R() < 0.38) { // setback tower / penthouse on the podium
               const w2 = w * (0.5 + R() * 0.3), d2 = d * (0.5 + R() * 0.3), up = (2 + Math.floor(R() * 6)) * 3.2, top2 = top + up;
               const pts2 = this.rectPts(cx, cz, e.ux, e.uz, w2, d2); this.addCollider(pts2, top - 0.3, top2);
@@ -443,7 +452,39 @@ class World {
       }
     }
     this.instancedBuildings(boxes, roofs);
-    this.buildingCount = (this.buildingCount || 0) + boxes.length;
+    if (this.rounds && this.rounds.length) { // cylindrical towers share the facade shader
+      const geo = new THREE.CylinderGeometry(0.5, 0.5, 1, 28, 1); geo.translate(0, 0.5, 0); const info = new Float32Array(this.rounds.length * 2); geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 2));
+      const im = new THREE.InstancedMesh(geo, this.makeBuildingMaterial(false), this.rounds.length), M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), C = new THREE.Color();
+      this.rounds.forEach((b, i) => { im.setMatrixAt(i, M.compose(P.set(b.cx, b.base, b.cz), Q, S.set(b.r * 2, b.top - b.base, b.r * 2))); im.setColorAt(i, C.set(b.color)); info[i * 2] = b.seed; info[i * 2 + 1] = terrainH(b.cx, b.cz); });
+      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); this.root.add(im); }
+    this.buildSpecials(data);
+    this.buildingCount = (this.buildingCount || 0) + boxes.length + (this.rounds ? this.rounds.length : 0);
+  }
+  buildSpecials(data) {
+    const R = mulberry32(606), M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, ...o }), white = M('#f1eee6'), dome = M('#6f8796', { metalness: 0.5, roughness: 0.35 }), red = M('#c1121f'), dark = M('#2b2d31');
+    const edges = this.edges.filter((e) => e.car && e.sw > 0 && e.len > 40), want = [['mosque', 9], ['petrol', 6], ['church', 2]];
+    for (const [kind, n] of want) for (let k = 0, t = 0; k < n && t < 400; t++) {
+      const e = edges[(R() * edges.length) | 0]; if (!e) break; const A = this.nodes[e.a], r = Math.hypot(A.x + 150, A.z - 300); if (r < 500 || r > 2000) continue;
+      const side = R() < 0.5 ? 1 : -1, W = kind === 'petrol' ? 26 : kind === 'church' ? 18 : 16, D = kind === 'petrol' ? 20 : kind === 'church' ? 28 : 16;
+      const s = e.len * (0.3 + R() * 0.4), off = e.halfW + e.sw + 2 + D / 2, cx = A.x + e.ux * s - e.uz * side * off, cz = A.z + e.uz * s + e.ux * side * off;
+      const pts = this.rectPts(cx, cz, e.ux, e.uz, W, D); if (this.overlapsAny(pts, 1) || !this.roadClear(cx, cz, 1)) continue; let ok = true; for (let i = 0; i < 8 && ok; i += 2) ok = this.roadClear(pts[i], pts[i + 1], 0.3); if (!ok) continue;
+      const g = new THREE.Group(), gy = terrainH(cx, cz); g.position.set(cx, gy, cz); g.rotation.y = Math.atan2(-e.uz, e.ux) + (side > 0 ? Math.PI : 0); const B = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y + h / 2, z); g.add(b); return b; };
+      if (kind === 'mosque') { B(14, 8, 14, white, 0, -0.5, 0); const dm = new THREE.Mesh(new THREE.SphereGeometry(5.6, 24, 12, 0, TAU, 0, Math.PI / 2), dome); dm.position.y = 7.5; g.add(dm);
+        const mn = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 26, 12), white); mn.position.set(6.2, 13, 6.2); g.add(mn); const cp = new THREE.Mesh(new THREE.ConeGeometry(1.1, 4, 12), dome); cp.position.set(6.2, 28, 6.2); g.add(cp);
+        const bal = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 0.4, 12), white); bal.position.set(6.2, 20, 6.2); g.add(bal);
+        this.addCollider(this.rectPts(cx, cz, e.ux, e.uz, 14, 14), gy - 1, gy + 8); }
+      else if (kind === 'church') { const brick = M('#a8553a'); B(12, 11, 24, brick, 0, -0.5, 0); const rf = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 24, 3), M('#5b2a1e')); rf.scale.set(7.5, 1, 4.5); rf.rotation.x = -Math.PI / 2; rf.position.y = 12.6; g.add(rf);
+        B(5, 26, 5, brick, 0, -0.5, 13); const sp = new THREE.Mesh(new THREE.ConeGeometry(3.6, 8, 4), M('#4b2a1e')); sp.rotation.y = Math.PI / 4; sp.position.set(0, 29.5, 13); g.add(sp); B(0.3, 3, 0.3, M('#d4af37', { metalness: 0.8 }), 0, 33.3, 13);
+        this.addCollider(pts, gy - 1, gy + 11); }
+      else { B(26, 0.6, 14, M('#f4f4f2'), 0, 5.4, 0); for (const x of [-9, 0, 9]) B(0.5, 5.4, 0.5, dark, x, 0, 0); B(26, 1.1, 14.2, red, 0, 5.2, 0);
+        for (const x of [-7, 7]) { B(1, 1.6, 0.6, M('#e9ecef'), x, 0, 0); B(1.1, 0.4, 0.7, red, x, 1.6, 0); }
+        B(14, 4, 6, M('#e9ecef'), 0, -0.3, -9); const sg = canvasTex(256, 128, (c, w2, h) => { c.fillStyle = '#c1121f'; c.fillRect(0, 0, w2, h); c.fillStyle = '#fff'; c.font = 'bold 54px system-ui'; c.textAlign = 'center'; c.fillText('PETROL', w2 / 2, 84); });
+        const pole = B(0.4, 7, 0.4, dark, 14, 0, 7); void pole; const sgn = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5), new THREE.MeshStandardMaterial({ map: sg, emissive: '#ffffff', emissiveMap: sg, emissiveIntensity: 0.2 })); sgn.position.set(14, 7.6, 7.25); g.add(sgn); this.lampMats.push(sgn.material);
+        const cs = Math.cos(g.rotation.y), sn = Math.sin(g.rotation.y), shx = cx + 0 * cs + -9 * sn, shz = cz - 0 * sn + -9 * cs; this.addCollider(this.rectPts(shx, shz, cs, -sn, 14, 6), gy - 1, gy + 3.7);
+        for (const x of [-7, 7]) this.addCollider(this.rectPts(cx + x * cs, cz - x * sn, cs, -sn, 1.1, 0.7), gy - 0.5, gy + 2, 'prop'); }
+      g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); this.root.add(g); k++;
+      (this.data.specials ||= []).push({ kind, x: cx, z: cz });
+    }
   }
   instancedBuildings(boxes, roofs) {
     if (!boxes.length) return;

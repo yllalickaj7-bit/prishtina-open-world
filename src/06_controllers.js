@@ -3,10 +3,10 @@
 // Simulation runs on plain numbers; rigs are posed from state afterwards.
 // Facing vector for yaw ψ is (sin ψ, cos ψ); camera-relative right = (-fz, fx).
 // ============================================================================
-const HUMAN_M = { walk: 1.9, run: 4.6, sprint: 7.4, accel: 14, airAccel: 4, jumpV: 5.6, grav: 22, doubleJump: false, climbV: 1.9, maxClimb: 12, radius: 0.32, height: 1.8 };
-const HUMAN_F = { ...HUMAN_M, run: 4.9, sprint: 7.9, accel: 19, jumpV: 6.1, doubleJump: true, climbV: 2.5 };
-const PENGUIN_P = { walk: 0.9, run: 2.0, sprint: 2.8, crouch: 0.9, accel: 10, airAccel: 3, jumpV: 4.2, grav: 22, radius: 0.22, height: 0.7, ledge: 0 };
-const CAT_P = { walk: 1.2, run: 4.8, sprint: 9.5, crouch: 1.3, accel: 26, airAccel: 9, jumpV: 7.2, chargeV: 11.5, grav: 24, radius: 0.18, height: 0.45, ledge: 2.3 };
+const HUMAN_M = { walk: 1.7, run: 4.2, sprint: 7.0, accel: 11, decel: 15, turn: 13, airAccel: 4, jumpV: 5.6, grav: 22, doubleJump: false, climbV: 1.9, maxClimb: 12, radius: 0.32, height: 1.8 };
+const HUMAN_F = { ...HUMAN_M, run: 4.5, sprint: 7.6, accel: 13, decel: 17, turn: 15, jumpV: 6.1, doubleJump: true, climbV: 2.5 };
+const PENGUIN_P = { walk: 0.9, run: 2.0, sprint: 2.8, crouch: 0.9, accel: 7, decel: 9, turn: 9, airAccel: 3, jumpV: 4.2, grav: 22, radius: 0.22, height: 0.7, ledge: 0 };
+const CAT_P = { walk: 1.2, run: 4.8, sprint: 9.5, crouch: 1.3, accel: 16, decel: 20, turn: 18, airAccel: 9, jumpV: 7.2, chargeV: 11.5, grav: 24, radius: 0.18, height: 0.45, ledge: 2.3 };
 
 class Character {
   constructor(id, name, type, rig, x, z, yaw = 0) {
@@ -30,7 +30,7 @@ function camWish(mv, camYaw) { // camera-relative wish direction
 function updateFooted(ch, dt, input, ctx, P) {
   const w = ctx.world, isCat = ch.type === 'cat', isPeng = ch.type === 'penguin', canWeapon = isCat || isPeng || ch.type === 'dogbike';
   ch.t += dt; ch.stateT += dt; ch.hint = '';
-  let wish = [0, 0], mag = 0, sprint = false, crouch = false;
+  let wish = [0, 0], mag = 0, sprint = false, crouch = false, has = false;
   if (input) {
     const mv = input.move(); wish = camWish(mv, ctx.camYaw); mag = Math.min(1, Math.hypot(mv[0], mv[1]));
     sprint = input.held('sprint'); crouch = (isCat || isPeng) && input.held('crouch');
@@ -73,12 +73,20 @@ function updateFooted(ch, dt, input, ctx, P) {
     // locomotion
     let target = isCat ? (crouch ? P.crouch : sprint ? P.sprint : P.run) : (sprint ? P.sprint : P.run);
     if (mag < 0.55) target = P.walk * (mag / 0.55) + (mag > 0 ? 0.3 : 0);
-    const air = ch.state === 'air', acc = air ? P.airAccel : P.accel;
-    const tx = wish[0] / (mag || 1) * target * (mag > 0 ? 1 : 0), tz = wish[1] / (mag || 1) * target * (mag > 0 ? 1 : 0);
-    const k = 1 - Math.exp(-acc * dt / Math.max(2, target || 4));
-    ch.vel.x += (tx - ch.vel.x) * k * (air && !mag ? 0 : 1); ch.vel.z += (tz - ch.vel.z) * k * (air && !mag ? 0 : 1);
-    if (ch.armedGun && input) ch.yaw = dampAngle(ch.yaw, ctx.camYaw, 14, dt);
-    else if (mag > 0.05) ch.yaw = dampAngle(ch.yaw, Math.atan2(wish[0], wish[1]), isCat ? 18 : 12, dt);
+    // responsive ground control: quick start, firm stop, limited air control (GTA-like feel)
+    const air = ch.state === 'air', has = mag > 0.05;
+    const rate = air ? P.airAccel * 0.6 : has ? (P.accel || 11) : (P.decel || 15);
+    const tx = has ? wish[0] / mag * target : 0, tz = has ? wish[1] / mag * target : 0;
+    const k = 1 - Math.exp(-rate * dt);
+    if (!(air && !has)) { // sharp reversals at speed: pivot instead of sliding through
+      const dot = (ch.vel.x * tx + ch.vel.z * tz) / ((Math.hypot(ch.vel.x, ch.vel.z) * Math.hypot(tx, tz)) || 1);
+      const kk = !air && dot < -0.3 ? Math.min(1, k * 2.5) : k;
+      ch.vel.x += (tx - ch.vel.x) * kk; ch.vel.z += (tz - ch.vel.z) * kk; }
+    const prevYaw = ch.yaw;
+    if (ch.armedGun && input) ch.yaw = dampAngle(ch.yaw, ctx.camYaw, 16, dt);
+    else if (has) { const sp0 = Math.hypot(ch.vel.x, ch.vel.z); const turn = (P.turn || 12) * (sp0 > 6 ? 0.7 : 1);
+      ch.yaw = dampAngle(ch.yaw, Math.atan2(ch.vel.x * 0.6 + wish[0] * 0.4, ch.vel.z * 0.6 + wish[1] * 0.4), turn, dt); }
+    ch.turnRate = damp(ch.turnRate || 0, wrapAngle(ch.yaw - prevYaw) / Math.max(dt, 1e-3), 10, dt);
     // jump / roll / interact / punch
     if (input) {
       if (isCat && input.held('jump') && ch.grounded) { ch.charge = Math.min(0.6, ch.charge + dt); }
@@ -141,7 +149,7 @@ function updateFooted(ch, dt, input, ctx, P) {
   else if (ch.state === 'slide') ch.anim = { mode: 'slide', speed: sp };
   else if (ch.state === 'air') ch.anim = { mode: 'air', speed: sp, vy: ch.vel.y };
   else if (isCat && ch.charge > 0.05) ch.anim = { mode: 'charge', speed: 0 };
-  else ch.anim = { mode: crouch && !isPeng ? 'crouch' : sp < 0.15 ? 'idle' : 'walk', speed: sp };
+  else ch.anim = { mode: crouch && !isPeng ? 'crouch' : sp < 0.15 ? 'idle' : 'walk', speed: sp, lean: clamp((ch.turnRate || 0) * sp * 0.012, -0.22, 0.22), accel: has ? 1 : 0 };
   ch.anim.aim = !!ch.armedGun; ch.anim.armed = !!ch.armed; ch.anim.aimPitch = ch.armedGun ? clamp(-(ctx.camPitch - 0.3), -0.8, 0.8) : 0;
   ch.syncRig();
 }

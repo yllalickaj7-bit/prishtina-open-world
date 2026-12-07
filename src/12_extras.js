@@ -131,6 +131,7 @@ class Minigames {
     const g = this.g, ch = g.active, T = g.camRig.targetInfo(ch), t = g.time;
     const my = terrainH(this.raceStart.x, this.raceStart.z); this.marker.position.set(this.raceStart.x, my + 0.15, this.raceStart.z); this.beam.position.set(this.raceStart.x, my + 30, this.raceStart.z);
     this.marker.visible = this.beam.visible = !this.mode; this.marker.rotation.y = t;
+    this.marker.material.opacity = 0.45 + Math.sin(t * 4) * 0.2;
     if (!this.mode && Math.hypot(T.x - this.raceStart.x, T.z - this.raceStart.z) < 2.6 && !(this.cool > 0)) { this.start('race'); }
     this.cool = (this.cool || 0) - dt;
     if (!this.mode && Input.pressed('minigame') && ch.type === 'cat') this.start('hunt');
@@ -138,8 +139,9 @@ class Minigames {
     if (this.mode === 'race') {
       this.t += dt; const p = this.route[this.idx];
       if (this.t < 0) { this.el.style.display = 'block'; this.el.innerHTML = `🏁 Gara e Qytetit fillon në ${Math.ceil(-this.t)}…`; return; }
-      this.ring.visible = true; const gy = terrainH(p.x, p.z); this.ring.position.set(p.x, gy + 4, p.z); this.ring.lookAt(T.x, gy + 4, T.z);
-      if (Math.hypot(T.x - p.x, T.z - p.z) < 7) { this.idx++; g.audio.blip(990, 0.1); if (this.idx >= this.route.length) {
+      this.ring.visible = true; const gy = terrainH(p.x, p.z); this.ring.position.set(p.x, gy + 5.5, p.z); this.ring.lookAt(T.x, gy + 5.5, T.z); this.ring.scale.setScalar(1.4);
+      this.beam.visible = true; this.beam.position.set(p.x, gy + 30, p.z);
+      if (Math.hypot(T.x - p.x, T.z - p.z) < 11) { this.idx++; g.audio.blip(990, 0.1); if (this.idx >= this.route.length) {
         const best = this.best.race; if (!best || this.t < best) this.best.race = this.t; this.cool = 8;
         this.finish(`🏆 Gara përfundoi: ${this.t.toFixed(1)} s${best ? ` · rekordi ${Math.min(best, this.t).toFixed(1)} s` : ' · rekord i ri!'}`); return; } }
       this.el.style.display = 'block'; this.el.innerHTML = `🏁 Checkpoint ${this.idx + 1}/${this.route.length} · ${this.t.toFixed(1)} s · ${Math.round(Math.hypot(T.x - p.x, T.z - p.z))} m`;

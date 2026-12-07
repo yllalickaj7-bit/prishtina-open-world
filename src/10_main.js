@@ -17,7 +17,7 @@ class Game {
   }
   async build(gkey) {
     await Models.load((t) => setStatus(t));
-    this.world = new World(this.scene); this.staticRigs = []; this.pendingPickups = [];
+    this.world = new World(this.scene); this.world.game = this; this.staticRigs = []; this.pendingPickups = [];
     this.spawnAt = (s, o) => [-0.67 * s + 0.74 * o, 0.74 * s + 0.67 * o];
     await this.world.build(this.data, this.quality, (t) => setStatus(t), !!gkey, () => { this.interiors = buildInteriors(this.world, this); });
     if (gkey) {
@@ -28,7 +28,7 @@ class Game {
         console.error(err); this.photo = null; setTerrainFn(terrainAnalytic);
         if (pt.holder) this.scene.remove(pt.holder); try { pt.tiles && pt.tiles.dispose(); } catch (e) { /* ignore */ }
         setStatus('Google Earth 3D unavailable: ' + err.message + ' — building the offline city instead…');
-        this.photoError = err.message; this.world.dispose(); this.world = new World(this.scene);
+        this.photoError = err.message; this.world.dispose(); this.world = new World(this.scene); this.world.game = this;
         this.staticRigs = []; this.pendingPickups = []; await this.world.build(this.data, this.quality, () => {}, false, () => { this.interiors = buildInteriors(this.world, this); });
       }
     }
@@ -56,6 +56,7 @@ class Game {
     this.combat = new Combat(this); for (const [id, x, z] of this.pendingPickups) this.combat.addPickup(id, x, z);
     this.motos = new MotoFleet(this); this.minigames = new Minigames(this);
     this.grass = this.photo ? null : new Grass(this); this.clouds = new Clouds(this.scene);
+    this.hitfx = new HitFX(this.scene); this.artifacts = new Artifacts(this); this.circuit = new Circuit(this); this.guide = new GuideArrow(this.scene);
     const rex = this.chars[4]; rex.bike = new Bike(rex.rig.bike, rex.pos.x, rex.pos.z, yaw0); rex.bike.rider = rex; rex.bike.pos.y = rex.pos.y; DogModes.init(this, rex);
     this.racks.slots[0].x = at(8, -5)[0]; this.racks.slots[0].z = at(8, -5)[1]; this.racks.slots[0].yaw = yaw0 + 0.3; this.racks.refresh();
     this.activeIdx = 0; this.active = this.chars[0];
@@ -201,7 +202,7 @@ class Game {
       for (let s = 0; s < steps; s++) {
         const uiOpen = this.locker.open || this.help.open;
         for (const ch of this.chars) if (!(this.pendingTP && ch === this.active)) this.updateChar(ch, sdt, ch === this.active && !uiOpen ? Input : null);
-        if (s === 0) { if (this.locker.open || this.help.open) { Input.edge.clear(); Input.touch.edge.clear(); } this.combat.update(sdt); this.minigames.update(sdt); Input.edge.clear(); Input.gpEdge.clear(); Input.touch.edge.clear(); }
+        if (s === 0) { if (this.locker.open || this.help.open) { Input.edge.clear(); Input.touch.edge.clear(); } this.combat.update(dt); this.minigames.update(dt); this.circuit.update(dt); this.artifacts.update(dt); this.hitfx.update(dt); Input.edge.clear(); Input.gpEdge.clear(); Input.touch.edge.clear(); }
       }
       for (const ch of this.chars) if (ch.state !== 'vehicle' && ch.state !== 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
       for (const ch of this.chars) if (ch.state === 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
@@ -216,6 +217,7 @@ class Game {
       this.camRig.update(dt, this.active, Input);
       if (this.photo) { this.photo.update(dt); this.attrT = (this.attrT || 0) - dt; if (this.attrT <= 0) { this.attrT = 1; const el = $('gattr'); el.style.display = 'flex'; el.innerHTML = '<b style="font:700 12px system-ui">Google</b> ' + this.photo.attribution().replace(/[<>&]/g, ''); } }
       if (this.touch) this.touch.update(dt);
+      { const T = this.camRig.targetInfo(this.active), mg = this.minigames; this.guide.point({ x: T.x, y: T.y, z: T.z }, mg.mode === 'race' && mg.t >= 0 ? mg.route[mg.idx] : (this.circuit.mode === 'race' && this.circuit.kind === 'foot' && !this.circuit.player.done) ? this.circuit.samples[Math.min(this.circuit.N - 1, this.circuit.player.idx + 25) % this.circuit.N] : null); }
       if (this.grass) this.grass.update(dt); this.clouds.update(dt, this.env, this.camera);
       if (this.net) this.net.update(dt);
       this.audio.update(this);

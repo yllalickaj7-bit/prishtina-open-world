@@ -57,6 +57,7 @@ class Pedestrians {
     const w = this.world, list = w.roadGrid.query(fx - maxD, fz - maxD, fx + maxD, fz + maxD, this._tmp);
     for (let tries = 0; tries < 12 && list.length; tries++) {
       const e = list[(this.R() * list.length) | 0]; const A = w.nodes[e.a];
+      if (e.cls === 'raceway') continue;
       const weight = (e.cls === 'pedestrian' ? 1 : e.cls === 'footway' ? 0.5 : e.cls === 'primary' || e.cls === 'secondary' ? 0.45 : 0.2) * (Math.hypot(A.x + 150, A.z - 300) < 900 ? 1 : 0.45);
       if (this.R() > weight) continue;
       const s = this.R() * e.len, x = A.x + e.ux * s, z = A.z + e.uz * s, d = Math.hypot(x - fx, z - fz);
@@ -82,9 +83,9 @@ class Pedestrians {
   threat(p, x, z, dur = 3) { if (p.state === 3 || p.dead) return; p.state = 2; p.t = dur; const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || 1; p.fx = dx / d; p.fz = dz / d; }
   knock(p, vx, vz, power) { p.state = 3; p.t = 3 + this.R() * 2; p.vx = vx; p.vz = vz; p.vy = 2 + power * 0.25; p.pitch = 0; }
   // broadcast: punches, horns, bells, shouts
-  scare(x, z, r, dirX = 0, dirZ = 0, cone = -2) {
+  scare(x, z, r, dirX = 0, dirZ = 0, cone = -2, gunfire = false) {
     this.grid.each(x, z, r, (id) => { const p = this.p[id]; const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
-      if (d < r && (cone < -1 || (dx * dirX + dz * dirZ) / (d || 1) > cone)) this.threat(p, x, z, 1.5 + this.R() * 2.5); });
+      if (d < r && (cone < -1 || (dx * dirX + dz * dirZ) / (d || 1) > cone)) { if (gunfire && p.state !== 3 && !p.dead && this.R() < 0.35) { p.state = 5; p.t = 2 + this.R() * 3; p.fx = dx / (d || 1); p.fz = dz / (d || 1); } else this.threat(p, x, z, 2.5 + this.R() * 3); } });
   }
   punch(ch) {
     const [fx, fz] = ch.facing(); let hit = 0;
@@ -123,7 +124,8 @@ class Pedestrians {
         const g = w.groundAt(p.x, p.z, p.y); if (p.y < g) { p.y = g; p.vy = 0; }
         w.collide(p, 0.3, 1.7, 0.4, this._col || (this._col = {}));
         p.t -= d; if (p.t <= 0) { if (p.dead) { p.active = false; p.dead = false; } else { p.state = 4; p.t = 0.8; } }
-      } else if (p.state === 4) { p.pitch = Math.max(0, p.pitch - d * 2.5); p.t -= d; if (p.t <= 0) { p.pitch = 0; this.reattach(p); } }
+      } else if (p.state === 5) { p.t -= d; p.cur = 0; if (p.t <= 0) { p.state = 2; p.t = 2 + this.R() * 2; } }
+      else if (p.state === 4) { p.pitch = Math.max(0, p.pitch - d * 2.5); p.t -= d; if (p.t <= 0) { p.pitch = 0; this.reattach(p); } }
       else if (p.state === 2) { // flee
         const sp = 4.6; p.x += p.fx * sp * d; p.z += p.fz * sp * d; p.yaw = dampAngle(p.yaw, Math.atan2(p.fx, p.fz), 10, d);
         const hit = w.collide(p, 0.3, 1.7, 0.4, this._col || (this._col = {})); if (hit.hit) { p.fx += hit.nx * 0.6; p.fz += hit.nz * 0.6; const l = Math.hypot(p.fx, p.fz) || 1; p.fx /= l; p.fz /= l; }
@@ -133,7 +135,7 @@ class Pedestrians {
         else {
           p.s += p.sp * d;
           if (p.s >= p.e.len) {
-            const node = w.nodes[p.to]; let opts = node.edges.map((id) => w.edges[id]).filter((x) => x !== p.e && x.cls !== 'primary' || (x !== p.e && x.sw > 0));
+            const node = w.nodes[p.to]; let opts = node.edges.map((id) => w.edges[id]).filter((x) => x.cls !== 'raceway' && (x !== p.e && x.cls !== 'primary' || (x !== p.e && x.sw > 0)));
             const next = opts.length ? opts[(this.R() * opts.length) | 0] : p.e;
             p.from = p.to; p.to = w.other(next, p.from); p.s = 0;
             if (next !== p.e || !(p.e.sw > 0)) p.off = this.walkOffset(next) * (next.sw > 0 ? Math.sign(p.off || 1) : 1); p.e = next;
@@ -177,7 +179,7 @@ class Pedestrians {
       c.sort((a, b) => a[0] - b[0]); for (let i = 0; i < c.length && i < free.length; i++) { const p = c[i][1]; free[i].ped = p.id; p.sk = free[i]; free[i].rig.root.visible = true; } }
     for (const s of this.sk) { if (s.ped < 0) continue; const p = this.p[s.ped], r = s.rig;
       r.root.position.set(p.x, p.y, p.z); r.root.rotation.set(0, p.yaw, 0); r.root.scale.setScalar(clamp(p.h, 0.86, 1.08));
-      r.animate(p.state === 3 ? { mode: 'down' } : p.state === 4 ? { mode: 'idle', speed: 0 } : { mode: 'walk', speed: p.cur || 0 }, dt); }
+      r.animate(p.state === 3 ? { mode: 'down' } : p.state === 5 ? { mode: 'cower' } : p.state === 4 ? { mode: 'idle', speed: 0 } : { mode: 'walk', speed: p.cur || 0 }, dt); }
   }
   render(focus, dt = 0.016) {
     this.assignSkinned(focus, dt);
@@ -186,7 +188,7 @@ class Pedestrians {
       const i = p.id;
       if (!p.active || p.sk) { writeMat(tA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(hA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(hrA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(skA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0);
         for (let k = 0; k < 2; k++) { writeMat(lA, (i * 2 + k) * 16, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(aA, (i * 2 + k) * 16, 0, -999, 0, 0, 0, 0, 0, 0); } continue; }
-      const h = p.h, pit = -p.pitch, y0 = p.y + Math.sin(p.pitch) * 0.16, moving = (p.cur || 0) > 0.1 && p.state !== 3;
+      const cower = p.state === 5, h = p.h * (cower ? 0.72 : 1), pit = -p.pitch + (cower ? 0.5 : 0), y0 = p.y + Math.sin(p.pitch) * 0.16, moving = (p.cur || 0) > 0.1 && p.state !== 3;
       const sw = moving ? Math.sin(p.ph) * clamp(0.3 + (p.cur || 0) / 8, 0.3, 1) : 0, bob = moving ? Math.abs(Math.cos(p.ph)) * 0.04 : 0;
       const wd = p.wd || 1;
       rotYX(0, (1.2 + bob) * h, 0, p.yaw, pit, o); writeMat(tA, i * 16, p.x + o[0], y0 + o[1], p.z + o[2], p.yaw, pit, h * wd, h, h * wd);
