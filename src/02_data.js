@@ -163,5 +163,30 @@ function osmToWorldData(json) {
   if (!roads.length) throw new Error('No highway ways found in this file.');
   // keep every landmark for labels/map; skip our stand-in model where OSM already has the real footprint
   const landmarks = makeLandmarks().map((l) => ({ ...l, skipModel: !!l.building && buildings.some((b) => pointInPoly(b.pts, l.x, l.z)) }));
-  return { source: 'osm', procedural: buildings.length < 50, urban: (x, z) => Math.hypot(x, z) < 2600, roads, buildings: buildings.slice(0, 30000), parks, landmarks, districts: makeDistricts() };
+  return { source: 'osm', procedural: !json.__photoreal, procMask: buildings.length < 50 ? null : (() => { const a = GEO.project(42.672, 21.148), b = GEO.project(42.652, 21.178); return (x, z) => !(x > a.x && x < b.x && z > a.z && z < b.z); })(), urban: (x, z) => Math.hypot(x + 150, z - 300) < 2300, roads, buildings: buildings.slice(0, 30000), parks, landmarks, districts: makeDistricts() };
+}
+
+// ---- live OpenStreetMap download (Overpass API) with Cache-API persistence ----
+const OVERPASS_ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+function overpassQuery(withBuildings) {
+  const bb = '42.636,21.122,42.690,21.205', bbB = '42.652,21.148,42.672,21.178';
+  return `[out:json][timeout:90];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|residential|unclassified|living_street|pedestrian)$"](${bb});`
+    + (withBuildings ? `way["building"](${bbB});` : '') + `way["leisure"="park"](${bb});way["landuse"="forest"](${bb}););out geom;`;
+}
+async function fetchOSMLive(withBuildings, report) {
+  const q = overpassQuery(withBuildings), key = 'https://pow.cache/osm-v1-' + (withBuildings ? 'b' : 'r');
+  let cache = null; try { cache = await caches.open('prishtina-osm'); const hit = await cache.match(key); if (hit) { report('Real streets loaded from cache'); return await hit.json(); } } catch (e) { /* no Cache API */ }
+  for (const ep of OVERPASS_ENDPOINTS) {
+    try {
+      report(`Downloading real streets from OpenStreetMap (${new URL(ep).host})…`);
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 45000);
+      const res = await fetch(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
+      clearTimeout(to); if (!res.ok) throw new Error('HTTP ' + res.status);
+      const txt = await res.text(); const json = JSON.parse(txt);
+      if (!json.elements || json.elements.length < 50) throw new Error('empty result');
+      try { if (cache) await cache.put(key, new Response(txt, { headers: { 'Content-Type': 'application/json' } })); } catch (e) { /* quota */ }
+      return json;
+    } catch (err) { console.warn('Overpass failed', ep, err); }
+  }
+  return null;
 }

@@ -103,7 +103,7 @@ class HUD {
     if (ch.state === 'vehicle') { mode = 'driving'; extra = `Car ${Math.round(ch.vehicle.health)}%` + (ch.vehicle.health <= 0 ? ' · WRECKED (E to exit)' : ''); }
     else if (ch.state === 'bike') mode = 'cycling';
     else if (ch.type === 'dogbike') { mode = 'Rex is pedalling'; if (ch.bike.crashT > 0) extra = 'Woof! Wipe-out'; }
-    else if (ch.type === 'pelican') { mode = ch.state === 'air' ? 'flying' : 'waddling'; extra = ch.state === 'air' ? `Alt ${Math.round(ch.pos.y - w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y, 0.6))} m AGL` : 'Space to take off'; }
+    else if (ch.type === 'pelican') { mode = ch.state === 'air' ? 'flying' : 'waddling'; extra = ch.state === 'air' ? `Alt ${Math.round(ch.pos.y - w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y, 0.6, true))} m AGL` : (IS_TOUCH ? 'Tap TAKE OFF' : 'Space to take off'); }
     else if (ch.type === 'cat') { mode = ch.stealth ? 'stealth' : 'prowling'; if (ch.charge > 0) extra = `Leap ${Math.round(ch.charge / 0.6 * 100)}%`; }
     else if (ch.state === 'climb') mode = 'climbing';
     this.el['h-mode'].textContent = 'km/h · ' + mode; this.el['h-extra'].textContent = extra;

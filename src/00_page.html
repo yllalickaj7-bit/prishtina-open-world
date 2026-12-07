@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <title>Prishtina Open World — Vertical Slice</title>
 <style>
   :root { --glass: rgba(14,18,24,.72); --line: rgba(255,255,255,.12); --acc: #ffcf4a; --txt: #eef2f6; --mut: #9aa6b2; }
@@ -26,7 +27,7 @@
   .slot .k { color: var(--mut); font-size: 11px; }
   #minimap-wrap { bottom: 14px; left: 14px; padding: 4px; border-radius: 50%; }
   #minimap { width: 200px; height: 200px; border-radius: 50%; display: block; }
-  #hint { bottom: 96px; left: 50%; transform: translateX(-50%); padding: 6px 12px; font-weight: 600; display: none; }
+  #hint { bottom: 96px; z-index: 4; left: 50%; transform: translateX(-50%); padding: 6px 12px; font-weight: 600; display: none; }
   #perf { top: 96px; right: 12px; text-align: right; font: 11px/1.35 ui-monospace, Menlo, monospace; color: var(--mut); }
   #help { top: 50%; left: 50%; transform: translate(-50%,-50%); width: min(760px, 94vw); max-height: 86vh; overflow: auto;
     padding: 18px 22px; display: none; pointer-events: auto; }
@@ -54,16 +55,53 @@
   .toast { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 6; }
   #crosshair { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255,255,255,.6); pointer-events: none; }
   #attrib { position: fixed; bottom: 2px; right: 220px; font-size: 10px; color: rgba(255,255,255,.45); pointer-events: none; }
+
+  body.touch #crosshair, body.touch #perf { display: none; }
+  #touch { position: fixed; inset: 0; z-index: 3; display: none; touch-action: none; }
+  body.touch.playing #touch { display: block; }
+  #joy { position: absolute; left: calc(18px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); width: 140px; height: 140px; border-radius: 50%;
+    background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.25); }
+  #joy-k { position: absolute; left: 45px; top: 45px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.45); }
+  #tbtns { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 62px); gap: 10px; }
+  .tb { width: 62px; height: 62px; border-radius: 50%; background: rgba(14,18,24,.55); border: 2px solid rgba(255,255,255,.3); color: #fff; font: 700 11px system-ui;
+    display: flex; align-items: center; justify-content: center; text-align: center; user-select: none; -webkit-user-select: none; }
+  .tb.on { background: rgba(255,207,74,.55); color: #111; }
+  #tswitch { position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
+  #tswitch .tb { width: 44px; height: 44px; font-size: 20px; }
+  #tmap { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); display: flex; gap: 6px; }
+  #tmap .tb { width: 44px; height: 44px; font-size: 16px; }
+  body.touch #chars { display: none; }
+  body.touch #minimap-wrap { left: auto; right: calc(10px + env(safe-area-inset-right)); bottom: auto; top: 60px; }
+  body.touch #minimap { width: 110px; height: 110px; }
+  body.touch #hud-tl { top: calc(6px + env(safe-area-inset-top)); left: calc(6px + env(safe-area-inset-left)); min-width: 0; max-width: 46vw; padding: 5px 8px; }
+  body.touch #hud-tl .district { font-size: 14px; } body.touch #h-geo { display: none; }
+  body.touch #hud-tr { top: calc(78px + env(safe-area-inset-top)); bottom: auto; right: auto; left: calc(6px + env(safe-area-inset-left)); text-align: left; min-width: 0; padding: 4px 10px; }
+  body.touch #hud-tr .big { font-size: 20px; }
+  body.touch #hint { bottom: auto; top: 64px; }
+  #gattr { position: fixed; left: 50%; transform: translateX(-50%); bottom: 2px; font-size: 10px; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px #000; pointer-events: none; display: none; z-index: 4; align-items: center; gap: 6px; }
+  #start .field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
+  #start input[type=text], #start input[type=password] { font: inherit; color: var(--txt); background: #0d1117; border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; width: 100%; }
+  #start .chk { display: flex; gap: 8px; align-items: center; color: var(--mut); }
+  #start .card { max-height: 94vh; overflow: auto; }
+  @media (max-width: 700px) { #start h1 { font-size: 24px; } #start .card { padding: 16px; } }
+  #rotate { position: fixed; inset: 0; z-index: 20; display: none; background: #0b0e12; color: #fff; align-items: center; justify-content: center; text-align: center; padding: 30px; font-size: 18px; }
+  @media (orientation: portrait) { body.touch.playing #rotate { display: flex; } }
 </style>
 <script>
   // If the ES-module engine can't load (offline / CDN blocked), say so instead of hanging.
   setTimeout(function () { var b = document.getElementById('btn-play'); if (b && b.disabled && b.textContent === 'Loading…') {
-    document.getElementById('status').textContent = 'Could not load three.js from cdn.jsdelivr.net — check your connection or content blockers, then reload.'; } }, 15000);
+    document.getElementById('status').textContent = 'Could not start the 3D engine — reload the page, or try another browser (Chrome / Edge / Safari 16.4+).'; } }, 15000);
 </script>
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+  "three": "./lib/three/build/three.module.js",
+  "three/addons/": "./lib/three/examples/jsm/",
+  "three/examples/jsm/": "./lib/three/examples/jsm/",
+  "three-mesh-bvh": "./lib/bvh/index.js",
+  "3d-tiles-renderer/core": "./lib/tiles/core/renderer/index.js",
+  "3d-tiles-renderer/core/plugins": "./lib/tiles/core/plugins/index.js",
+  "3d-tiles-renderer/three": "./lib/tiles/three/renderer/index.js",
+  "3d-tiles-renderer/three/plugins": "./lib/tiles/three/plugins/index.js"
 } }
 </script>
 </head>
@@ -86,7 +124,7 @@
 <div id="minimap-wrap" class="panel"><canvas id="minimap" width="200" height="200"></canvas></div>
 <div id="hint" class="panel"></div>
 <div id="perf" class="panel"></div>
-<div id="attrib">Geo data: baked approximation · OSM import © OpenStreetMap contributors (ODbL)</div>
+<div id="attrib">Map data © OpenStreetMap contributors (ODbL)</div>
 <div id="bigmap"><div class="cap">Click anywhere to travel there with the active character · M / Esc to close</div><canvas id="bigmap-c"></canvas></div>
 
 <div id="help" class="panel">
@@ -112,12 +150,23 @@
   <h3>Mici the cat</h3>
   <table><tr><td>Space</td><td>Leap (hold to charge, mounts ledges up to ~2 m above) · C stealth crouch (crowds ignore you) · Shift sprint</td></tr></table>
   <h3>Peli the pelican</h3>
-  <table><tr><td>Space</td><td>Flap &amp; climb (takes off from the ground) · W flap forward · A/D bank · Shift dive/swoop · S or C flare to slow down &amp; land</td></tr></table>
+  <table><tr><td>Space</td><td>Flap &amp; climb (takes off from the ground) · W flap forward · S glide down · A/D bank · Shift steep dive · C flare &amp; land (or just glide down to the ground)</td></tr></table>
   <h3>Real-data pipeline</h3>
   <div style="color:var(--mut)">The baked city anchors real landmark coordinates at 1:1 scale but the street grid is approximate. Load an OpenStreetMap export from the start screen to rebuild Prishtina from real streets and building footprints.</div>
   <div style="margin-top:10px;color:var(--mut)">Press H to close.</div>
 </div>
 
+<div id="gattr"></div>
+<div id="rotate">Turn your phone sideways to play 🔄</div>
+<div id="touch">
+  <div id="joy"><div id="joy-k"></div></div>
+  <div id="tswitch"></div>
+  <div id="tmap"><div class="tb" data-act="map">🗺️</div><div class="tb" data-act="weather">☁️</div><div class="tb" data-act="fs">⛶</div></div>
+  <div id="tbtns">
+    <div class="tb" data-act="punch" id="tb-punch">PUNCH</div><div class="tb" data-act="interact" id="tb-interact">E<br>ENTER</div><div class="tb" data-act="crouch" id="tb-crouch">ROLL</div>
+    <div class="tb" data-act="sprint" id="tb-sprint">RUN</div><div class="tb" data-act="horn" id="tb-horn">HORN</div><div class="tb" data-act="jump" id="tb-jump">JUMP</div>
+  </div>
+</div>
 <div id="start">
   <div class="card">
     <h1>PRISHTINA <span>OPEN WORLD</span></h1>
@@ -132,9 +181,18 @@
       <label class="btn" title="Overpass JSON export of Prishtina">Load OSM data (.json)<input type="file" id="osm-file" accept=".json,.geojson,application/json" hidden></label>
       <button id="btn-help">Controls</button>
     </div>
+    <div class="field">
+      <label for="gkey"><b>Google Earth 3D (Photorealistic 3D Tiles)</b> — paste a Google Maps Platform API key with the <i>Map Tiles API</i> enabled to play in the real, photographed Prishtina at 1:1. Leave empty to play the built-in city.</label>
+      <input type="password" id="gkey" placeholder="Google Maps API key (optional, saved in this browser only)" autocomplete="off">
+    </div>
+    <label class="chk"><input type="checkbox" id="osm-live" checked> Real streets from OpenStreetMap (downloaded live, cached after the first load)</label>
     <div id="status">Starting engine…</div>
     <details>
-      <summary>How to get real OpenStreetMap data for Prishtina</summary>
+      <summary>How to get a Google Maps API key (free tier)</summary>
+      <div style="margin:6px 0">1. console.cloud.google.com → create a project and enable billing (the free monthly credit covers casual play). 2. APIs &amp; Services → Library → enable <b>Map Tiles API</b>. 3. Credentials → Create API key. Restrict it to <b>HTTP referrers</b> → <code>prishtina-open-world.vercel.app/*</code> and to the Map Tiles API. 4. Paste it above.</div>
+    </details>
+    <details>
+      <summary>Load an OpenStreetMap export manually (offline)</summary>
       <div style="margin:6px 0">Open overpass-turbo.eu, paste this query, run it, then Export → "raw OSM data" (JSON). Load the file here. Streets, sidewalks, traffic graph, building footprints and heights are rebuilt at 1:1 scale.</div>
 <pre>[out:json][timeout:120];
 (

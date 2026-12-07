@@ -15,9 +15,22 @@ class Game {
     addEventListener('resize', () => { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); this.renderer.setSize(innerWidth, innerHeight); });
     this.audio = new AudioFX();
   }
-  async build() {
+  async build(gkey) {
+    await Models.load((t) => setStatus(t));
     this.world = new World(this.scene);
-    await this.world.build(this.data, this.quality, (t) => setStatus(t));
+    await this.world.build(this.data, this.quality, (t) => setStatus(t), !!gkey);
+    if (gkey) {
+      const pt = new PhotorealTiles(this, gkey);
+      try { this.photo = pt; await pt.init((t) => setStatus(t)); this.world.setPhotoreal(pt);
+        this.camera.far = 20000; this.camera.updateProjectionMatrix(); }
+      catch (err) {
+        console.error(err); this.photo = null; setTerrainFn(terrainAnalytic);
+        if (pt.holder) this.scene.remove(pt.holder); try { pt.tiles && pt.tiles.dispose(); } catch (e) { /* ignore */ }
+        setStatus('Google Earth 3D unavailable: ' + err.message + ' — building the offline city instead…');
+        this.photoError = err.message; this.world.dispose(); this.world = new World(this.scene);
+        await this.world.build(this.data, this.quality, () => {}, false);
+      }
+    }
     setStatus('Spawning city life…'); await new Promise((r) => setTimeout(r, 0));
     this.env = new Environment(this.scene, this.renderer, this.quality);
     this.cars = new CarSystem(this.scene, this.world, this.quality);
@@ -29,14 +42,16 @@ class Game {
     const yaw0 = Math.atan2(-ax, -az);
     const mk = (id, name, type, rig, s, o) => { const [x, z] = at(s, o); const c = new Character(id, name, type, rig, x, z, yaw0); this.scene.add(rig.root); return c; };
     this.chars = [
-      mk(0, 'Arben', 'male', makeHuman({ skin: '#e0ac69', shirt: '#1f4e8c', pants: '#2d2d2d', hair: '#2b1d14' }), 12, 3),
-      mk(1, 'Drita', 'female', makeHuman({ skin: '#f1c27d', shirt: '#c0392b', pants: '#1f2a44', hair: '#5a3825', female: true }), 12, -3),
+      mk(0, 'Arben', 'male', makeSkinnedHuman('male') || makeHuman({ skin: '#e0ac69', shirt: '#1f4e8c', pants: '#2d2d2d', hair: '#2b1d14' }), 12, 3),
+      mk(1, 'Drita', 'female', makeSkinnedHuman('female') || makeHuman({ skin: '#f1c27d', shirt: '#c0392b', pants: '#1f2a44', hair: '#5a3825', female: true }), 12, -3),
       mk(2, 'Mici', 'cat', makeCat(), 15, 0.5),
-      mk(3, 'Peli', 'pelican', makePelican(), 18, 4.5),
+      mk(3, 'Peli', 'pelican', makeSkinnedBird() || makePelican(), 18, 4.5),
       mk(4, 'Rex', 'dogbike', makeDogOnBike(), 20, -4),
     ];
-    for (const c of this.chars) c.pos.y = this.world.groundAt(c.pos.x, c.pos.z, c.pos.y + 1);
-    const rex = this.chars[4]; rex.bike = new Bike(rex.rig.bike, rex.pos.x, rex.pos.z, yaw0); rex.bike.rider = rex;
+    for (const c of this.chars) c.pos.y = this.world.groundAt(c.pos.x, c.pos.z, c.pos.y + 1, 0.55, true);
+    { const [hx, hz] = at(26, 6); this.heroCar = this.cars.addHero(makeHeroCarVisual(), hx, hz, yaw0 + 0.5); }
+    this.peds.initSkinned(this.scene, IS_TOUCH ? 4 : this.quality === 'high' ? 18 : 12);
+    const rex = this.chars[4]; rex.bike = new Bike(rex.rig.bike, rex.pos.x, rex.pos.z, yaw0); rex.bike.rider = rex; rex.bike.pos.y = rex.pos.y;
     this.racks.slots[0].x = at(8, -5)[0]; this.racks.slots[0].z = at(8, -5)[1]; this.racks.slots[0].yaw = yaw0 + 0.3; this.racks.refresh();
     this.activeIdx = 0; this.active = this.chars[0];
     this.camRig = new CameraRig(this.camera, this.world); this.camRig.yaw = yaw0;
@@ -97,6 +112,11 @@ class Game {
     ch.bike = null; ch.state = thrown ? 'down' : 'ground'; ch.stateT = 0; ch.rig.root.rotation.z = 0; ch.rig.root.rotation.x = 0;
   }
   teleport(x, z) {
+    if (this.photo) { // tiles at the destination must stream in first
+      this.pendingTP = { x, z, t: 0 }; const ch = this.active; this.camRig.transitionTo(this.camera.position);
+      const T = this.camRig.targetInfo(ch); this.tpY = T.y; this.moveActiveTo(x, z, T.y + 80); return;
+    }
+    if (this.world.pointInBuilding(x, z)) { const r = this.world.roadAt(x, z, {}); if (r.edge) { const A = this.world.nodes[r.edge.a], B = this.world.nodes[r.edge.b], t = clamp(r.t, 0, 1); x = A.x + (B.x - A.x) * t; z = A.z + (B.z - A.z) * t; } }
     const ch = this.active, w = this.world, gy = w.groundAt(x, z, 1e4, 0);
     this.camRig.transitionTo(this.camera.position);
     if (ch.state === 'vehicle') { const c = ch.vehicle; c.x = x; c.z = z; c.y = terrainH(x, z) + 0.06; c.vx = c.vz = 0; if (w.pointInBuilding(x, z)) { const r = w.roadAt(x, z, {}); if (r.edge) { const A = w.nodes[r.edge.a]; c.x = A.x; c.z = A.z; c.y = terrainH(A.x, A.z); } } }
@@ -104,6 +124,12 @@ class Game {
       if (w.pointInBuilding(x, z)) { const r = w.roadAt(x, z, {}); if (r.edge) { const A = w.nodes[r.edge.a]; b.pos.x = A.x; b.pos.z = A.z; b.pos.y = terrainH(A.x, A.z); } } }
     else if (ch.type === 'pelican') { ch.pos.x = x; ch.pos.z = z; ch.pos.y = gy + 60; ch.state = 'air'; ch.fly.speed = 12; ch.fly.pitch = 0; }
     else { ch.pos.x = x; ch.pos.z = z; ch.pos.y = gy; ch.vel.x = ch.vel.y = ch.vel.z = 0; ch.state = 'ground'; }
+  }
+  moveActiveTo(x, z, y) {
+    const ch = this.active;
+    if (ch.state === 'vehicle') { const c = ch.vehicle; c.x = x; c.z = z; c.y = y; c.vx = c.vz = 0; }
+    else if (ch.state === 'bike' || ch.type === 'dogbike') { const b = ch.bike; b.pos.x = x; b.pos.z = z; b.pos.y = y; b.v = 0; b.vy = 0; }
+    ch.pos.x = x; ch.pos.z = z; ch.pos.y = y; ch.vel.x = ch.vel.y = ch.vel.z = 0;
   }
   // ---------- per-character update ----------
   updateChar(ch, dt, input) {
@@ -157,9 +183,13 @@ class Game {
       this.time += dt; this.ctx.time = this.time; this.ctx.camYaw = this.camRig.yaw;
       // fixed-step character physics (physics-tuning: stable integration at 60 Hz)
       const steps = Math.max(1, Math.ceil(dt / (1 / 60))), sdt = dt / steps;
+      if (this.pendingTP) { const P = this.pendingTP; P.t += dt; const y = this.photo.rawDown(P.x, P.z, 3000);
+        if (y !== null && P.t > 1.2) { const ch = this.active; this.moveActiveTo(P.x, P.z, ch.type === 'pelican' ? y + 60 : y + 0.5); if (ch.type === 'pelican') { ch.state = 'air'; ch.fly.speed = 12; } this.pendingTP = null; }
+        else { this.active.hint = 'Loading Google Earth here…'; if (P.t > 25) this.pendingTP = null; } }
+      if (this.photo) { this.rackT = (this.rackT || 0) - dt; if (this.rackT <= 0) { this.rackT = 2; this.racks.refresh(); } }
       for (let s = 0; s < steps; s++) {
-        for (const ch of this.chars) this.updateChar(ch, sdt, ch === this.active ? Input : null);
-        if (s === 0) Input.edge.clear(), Input.gpEdge.clear();
+        for (const ch of this.chars) if (!(this.pendingTP && ch === this.active)) this.updateChar(ch, sdt, ch === this.active ? Input : null);
+        if (s === 0) Input.edge.clear(), Input.gpEdge.clear(), Input.touch.edge.clear();
       }
       for (const ch of this.chars) if (ch.state !== 'vehicle' && ch.state !== 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
       for (const ch of this.chars) if (ch.state === 'bike' && ch.rig.animate) ch.rig.animate(ch.anim, dt);
@@ -170,6 +200,8 @@ class Game {
       this.animals.update(dt, this.ctx, focus);
       this.env.update(dt, focus, this.camera, this.world, this.time);
       this.camRig.update(dt, this.active, Input);
+      if (this.photo) { this.photo.update(dt); this.attrT = (this.attrT || 0) - dt; if (this.attrT <= 0) { this.attrT = 1; const el = $('gattr'); el.style.display = 'flex'; el.innerHTML = '<b style="font:700 12px system-ui">Google</b> ' + this.photo.attribution().replace(/[<>&]/g, ''); } }
+      if (this.touch) this.touch.update(dt);
       this.audio.update(this);
     }
     this.hud.update(dt);
@@ -182,27 +214,38 @@ class Game {
 // ---------------- boot ----------------
 (function boot() {
   const params = new URLSearchParams(location.search);
-  const sel = $('sel-quality'); if (params.get('q')) sel.value = params.get('q');
-  let data = null;
+  if (IS_TOUCH) document.body.classList.add('touch');
+  const sel = $('sel-quality'); sel.value = params.get('q') || (IS_TOUCH ? 'low' : 'med');
+  const keyEl = $('gkey'); try { keyEl.value = params.get('gkey') || localStorage.getItem('pow-gkey') || ''; } catch (e) { /* storage blocked */ }
+  let fileData = null;
   const btn = $('btn-play');
-  btn.disabled = false; btn.textContent = 'Play'; setStatus('Ready. Baked Prishtina dataset loaded (1:1, landmark-anchored). Optionally load an OSM export first.');
+  btn.disabled = false; btn.textContent = 'Play'; setStatus(IS_TOUCH ? 'Ready. Mobile controls enabled — play in landscape.' : 'Ready.');
   $('btn-help').onclick = () => { $('help').style.display = $('help').style.display === 'block' ? 'none' : 'block'; };
   $('osm-file').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return; setStatus(`Reading ${f.name} (${(f.size / 1e6).toFixed(1)} MB)…`);
-    try { const json = JSON.parse(await f.text()); data = osmToWorldData(json);
-      setStatus(`OSM loaded: ${data.roads.length} ways, ${data.buildings.length} building footprints${data.procedural ? ' (few buildings → procedural fill on)' : ''}. Press Play.`);
-    } catch (err) { data = null; setStatus('Could not use that file: ' + err.message); }
+    try { fileData = JSON.parse(await f.text()); setStatus(`OSM file loaded (${fileData.elements.length} elements). Press Play.`); } catch (err) { fileData = null; setStatus('Could not use that file: ' + err.message); }
   };
   Input.init($('game'));
-  window.__I = Input; window.__T = terrainH; // debug hooks (console / automated tests)
+  window.__I = Input; window.__T = (x, z) => terrainH(x, z); // debug hooks (console / automated tests)
   btn.onclick = async () => {
     btn.disabled = true; btn.textContent = 'Building city…';
+    const gkey = keyEl.value.trim(); try { if (gkey) localStorage.setItem('pow-gkey', gkey); else localStorage.removeItem('pow-gkey'); } catch (e) { /* ignore */ }
     try {
-      const game = new Game(sel.value, data || bakedWorldData());
-      window.__game = game; game.audio.init(); await game.build();
+      let data = null;
+      if (fileData) { fileData.__photoreal = !!gkey; data = osmToWorldData(fileData); }
+      else if ($('osm-live').checked) {
+        const json = await fetchOSMLive(!gkey, setStatus);
+        if (json) { json.__photoreal = !!gkey; try { data = osmToWorldData(json); } catch (e) { console.warn(e); } }
+        if (!data) setStatus('OpenStreetMap unreachable — using the built-in street map.');
+      }
+      if (!data) data = bakedWorldData();
+      const game = new Game(sel.value, data);
+      window.__game = game; game.audio.init(); await game.build(gkey);
+      $('start').style.display = 'none'; document.body.classList.add('playing'); game.start();
+      if (IS_TOUCH) game.touch = new TouchControls(game);
+      else try { $('game').requestPointerLock(); } catch (e) { /* user can click */ }
+      if (game.photoError) { const h = $('hint'); h.style.display = 'block'; h.textContent = 'Google Earth 3D failed: ' + game.photoError; setTimeout(() => (h.style.display = 'none'), 9000); }
       $('game').addEventListener('click', () => game.audio.ctx && game.audio.ctx.resume && game.audio.ctx.resume());
-      $('start').style.display = 'none'; game.start();
-      try { $('game').requestPointerLock(); } catch (e) { /* user can click */ }
     } catch (err) { console.error(err); setStatus('Startup failed: ' + err.message); btn.disabled = false; btn.textContent = 'Retry'; }
   };
 })();

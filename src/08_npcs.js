@@ -156,13 +156,30 @@ class Pedestrians {
         }
       }
     }
-    this.render(focus);
+    this.render(focus, dt);
   }
-  render(focus) {
+  // nearest pedestrians are drawn as full skinned characters; the rest stay instanced (AI/visual LOD)
+  initSkinned(scene, count) {
+    this.sk = []; const tints = ['#ffffff', '#cfd8ff', '#ffd9c2', '#d8ffd2', '#e9d4ff', '#fff3b0', '#c9f1ff', '#ffc9d6'];
+    for (let i = 0; i < count; i++) { const rig = makeSkinnedHuman(i % 2 ? 'female' : 'male', new THREE.Color(tints[i % tints.length])); if (!rig) break;
+      rig.root.visible = false; rig.root.rotation.order = 'YXZ'; scene.add(rig.root); this.sk.push({ rig, ped: -1 }); }
+  }
+  assignSkinned(focus, dt) {
+    if (!this.sk || !this.sk.length) return; const R2 = 42 * 42;
+    for (const s of this.sk) if (s.ped >= 0) { const p = this.p[s.ped]; if (!p.active || (p.x - focus.x) ** 2 + (p.z - focus.z) ** 2 > R2 * 1.3) { p.sk = null; s.ped = -1; s.rig.root.visible = false; } }
+    const free = this.sk.filter((s) => s.ped < 0);
+    if (free.length) { const c = []; for (const p of this.p) { if (!p.active || p.sk) continue; const d = (p.x - focus.x) ** 2 + (p.z - focus.z) ** 2; if (d < R2) c.push([d, p]); }
+      c.sort((a, b) => a[0] - b[0]); for (let i = 0; i < c.length && i < free.length; i++) { const p = c[i][1]; free[i].ped = p.id; p.sk = free[i]; free[i].rig.root.visible = true; } }
+    for (const s of this.sk) { if (s.ped < 0) continue; const p = this.p[s.ped], r = s.rig;
+      r.root.position.set(p.x, p.y, p.z); r.root.rotation.set(0, p.yaw, 0);
+      r.animate(p.state === 3 ? { mode: 'down' } : p.state === 4 ? { mode: 'idle', speed: 0 } : { mode: 'walk', speed: p.cur || 0 }, dt); }
+  }
+  render(focus, dt = 0.016) {
+    this.assignSkinned(focus, dt);
     const tA = this.torso.instanceMatrix.array, hA = this.head.instanceMatrix.array, lA = this.legs.instanceMatrix.array, aA = this.arms.instanceMatrix.array, o = this._o;
     for (const p of this.p) {
       const i = p.id;
-      if (!p.active) { writeMat(tA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(hA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0);
+      if (!p.active || p.sk) { writeMat(tA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(hA, i * 16, 0, -999, 0, 0, 0, 0, 0, 0);
         for (let k = 0; k < 2; k++) { writeMat(lA, (i * 2 + k) * 16, 0, -999, 0, 0, 0, 0, 0, 0); writeMat(aA, (i * 2 + k) * 16, 0, -999, 0, 0, 0, 0, 0, 0); } continue; }
       const h = p.h, pit = -p.pitch, y0 = p.y + Math.sin(p.pitch) * 0.16, moving = (p.cur || 0) > 0.1 && p.state !== 3;
       const sw = moving ? Math.sin(p.ph) * clamp(0.3 + (p.cur || 0) / 8, 0.3, 1) : 0, bob = moving ? Math.abs(Math.cos(p.ph)) * 0.04 : 0;
@@ -218,7 +235,7 @@ class Animals {
     this.ground = [];
     for (let i = 0; i < nDog; i++) { this.dogMesh.setColorAt(i, c.set(dogCols[i % dogCols.length])); this.ground.push(this.mk('dog', i)); }
     for (let i = 0; i < nCat; i++) { this.catMesh.setColorAt(i, c.set(catCols[i % catCols.length])); this.ground.push(this.mk('cat', i)); }
-    for (let i = 0; i < nFlock * this.flockSize; i++) this.birdMesh.setColorAt(i, c.setHSL(0.6, 0.06, 0.45 + this.R() * 0.2));
+    for (let i = 0; i < nFlock * this.flockSize; i++) this.birdMesh.setColorAt(i, c.setHSL(0.6, 0.08, 0.6 + this.R() * 0.25));
     for (const m of this.meshes) if (m.instanceColor) m.instanceColor.needsUpdate = true;
     this.flocks = []; for (let f = 0; f < nFlock; f++) { const birds = []; for (let k = 0; k < this.flockSize; k++) birds.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, ph: this.R() * TAU, hopT: 0, ox: 0, oz: 0 });
       this.flocks.push({ active: false, x: 0, z: 0, state: 'ground', t: 0, birds, ang: 0 }); }

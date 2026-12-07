@@ -71,7 +71,7 @@ class CarSystem {
     for (const c of this.cars) {
       if (c.mode === 'off') continue;
       const d = Math.hypot(c.x - fx, c.z - fz);
-      if (c.mode !== 'player' && d > 420 && !(c.mode === 'loose' && d < 200)) { c.mode = 'off'; continue; }
+      if (c.mode !== 'player' && !c.hero && d > 420 && !(c.mode === 'loose' && d < 200)) { c.mode = 'off'; continue; }
       nAct++; if (c.mode === 'parked') nPark++;
     }
     const list = w.roadGrid.query(fx - 340, fz - 340, fx + 340, fz + 340, this._near || (this._near = []));
@@ -177,13 +177,13 @@ class CarSystem {
     let impact = 0, nX = 0, nZ = 0;
     for (const off of [v.L * 0.32, 0, -v.L * 0.32]) {
       const p = { x: c.x + fx * off, y: c.y, z: c.z + fz * off }; const ox = p.x, oz = p.z;
-      const h = w.collide(p, v.W * 0.5 + 0.05, v.H, 0.3, c.col);
+      const h = w.collide(p, v.W * 0.5 + 0.05, v.H, 0.3, c.col, c.mode === 'player');
       if (h.hit) { c.x += p.x - ox; c.z += p.z - oz; const vn = c.vx * h.nx + c.vz * h.nz; if (vn < 0) { impact = Math.max(impact, -vn); nX = h.nx; nZ = h.nz;
         c.vx -= 1.25 * vn * h.nx; c.vz -= 1.25 * vn * h.nz; } }
     }
     if (impact > 2) this.onImpact(c, impact, nX, nZ, ctx);
     // ground following + suspension
-    const g = w.groundAt(c.x, c.z, c.y + 0.4, 0.5); c.y = damp(c.y, g, 18, dt);
+    const g = w.groundAt(c.x, c.z, c.y + 0.4, 0.5, c.mode === 'player'); c.y = damp(c.y, g, 18, dt);
     const gF = terrainH(c.x + fx * v.wb / 2, c.z + fz * v.wb / 2), gB = terrainH(c.x - fx * v.wb / 2, c.z - fz * v.wb / 2);
     const gL = terrainH(c.x - rx * 0.8, c.z - rz * 0.8), gRr = terrainH(c.x + rx * 0.8, c.z + rz * 0.8);
     const accel = (vF - prevVF) / Math.max(dt, 1e-4);
@@ -239,6 +239,7 @@ class CarSystem {
     let wi = 0; const tmpC = this._tc || (this._tc = new THREE.Color());
     for (const c of this.cars) {
       if (c.mode === 'off') continue;
+      if (c.hero) { this.poseHero(c); continue; }
       const v = CAR_VARIANTS[c.variant], mi = this.meshes[c.variant], i = counts[c.variant]++;
       e.set(c.pitch, c.yaw, c.roll); q.setFromEuler(e); p.set(c.x, c.y, c.z); s.set(1, 1, 1); m.compose(p, q, s);
       mi.body.setMatrixAt(i, m); mi.lights.setMatrixAt(i, m);
@@ -256,6 +257,15 @@ class CarSystem {
     const pc = ctx.playerCar; this.headlight.intensity = 0;
     if (pc && night > 0.3) { const fx = Math.sin(pc.yaw), fz = Math.cos(pc.yaw); this.headlight.position.set(pc.x + fx * 2.3, pc.y + 0.8, pc.z + fz * 2.3);
       this.headlight.target.position.set(pc.x + fx * 25, pc.y - 1, pc.z + fz * 25); this.headlight.target.updateMatrixWorld(); this.headlight.intensity = 180 * night; }
+  }
+  addHero(visual, x, z, yaw) {
+    const c = this.alloc(); if (!c || !visual) return null; this.setupCar(c, 'parked'); c.variant = 0; c.hero = visual; c.x = x; c.z = z; c.yaw = yaw; c.y = terrainH(x, z);
+    this.scene.add(visual.root); visual.wheels.forEach((w) => (w.rotation.order = 'YXZ')); return c;
+  }
+  poseHero(c) {
+    const v = c.hero; v.root.position.set(c.x, c.y, c.z); v.root.rotation.set(c.pitch, c.yaw, c.roll);
+    for (const w of v.wheels) { const front = /f[lr]$/.test(w.name); w.rotation.set(c.wheelA, front ? c.steer : 0, 0); }
+    v.paint.color.setRGB(0.70, 0.07, 0.1).multiplyScalar(0.35 + 0.65 * c.health / 100);
   }
   nearest(x, z, maxD) { let best = null, bd = maxD; for (const c of this.cars) { if (c.mode === 'off') continue; const d = Math.hypot(c.x - x, c.z - z) - 1.2; if (d < bd) { bd = d; best = c; } } return best; }
 }
@@ -283,6 +293,15 @@ class BikeRacks {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
     this.slots.forEach((sl, i) => { e.set(0, sl.yaw, 0.12); q.setFromEuler(e); p.set(sl.x, terrainH(sl.x, sl.z) + 0.2, sl.z); s.setScalar(sl.taken ? 0 : 1); this.mesh.setMatrixAt(i, m.compose(p, q, s)); });
     this.mesh.instanceMatrix.needsUpdate = true; this.mesh.computeBoundingSphere();
+  }
+  addHero(visual, x, z, yaw) {
+    const c = this.alloc(); if (!c || !visual) return null; this.setupCar(c, 'parked'); c.variant = 0; c.hero = visual; c.x = x; c.z = z; c.yaw = yaw; c.y = terrainH(x, z);
+    this.scene.add(visual.root); visual.wheels.forEach((w) => (w.rotation.order = 'YXZ')); return c;
+  }
+  poseHero(c) {
+    const v = c.hero; v.root.position.set(c.x, c.y, c.z); v.root.rotation.set(c.pitch, c.yaw, c.roll);
+    for (const w of v.wheels) { const front = /f[lr]$/.test(w.name); w.rotation.set(c.wheelA, front ? c.steer : 0, 0); }
+    v.paint.color.setRGB(0.70, 0.07, 0.1).multiplyScalar(0.35 + 0.65 * c.health / 100);
   }
   nearest(x, z, maxD) { let best = null, bd = maxD; for (const s of this.slots) { if (s.taken) continue; const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } } return best; }
   mount(slot, scene) {

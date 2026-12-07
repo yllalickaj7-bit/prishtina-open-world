@@ -49,12 +49,12 @@ function updateFooted(ch, dt, input, ctx, P) {
     ch.vel.x = ch.vel.z = 0; ch.vel.y = holding ? P.climbV : -1.5;
     ch.pos.y += ch.vel.y * dt;
     ch.pos.x -= ch.climbN[0] * 0.02; ch.pos.z -= ch.climbN[1] * 0.02; // hug the wall
-    w.collide(ch.pos, P.radius, P.height, 0.5, ch.col);
+    w.collide(ch.pos, P.radius, P.height, 0.5, ch.col, true);
     if (ch.pos.y >= ch.climbTop - 0.65) { // mantle onto the roof
       ch.state = 'vault'; ch.stateT = 0;
       ch.vaultData = { x0: ch.pos.x, z0: ch.pos.z, y0: ch.pos.y, x1: ch.pos.x - ch.climbN[0] * 0.8, z1: ch.pos.z - ch.climbN[1] * 0.8, y1: ch.climbTop };
     }
-    const g = w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y);
+    const g = w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y, 0.55, true);
     if (ch.state === 'climb' && (ch.pos.y <= g - 0.01 || (input && input.pressed('crouch')))) { ch.state = 'air'; ch.vel.x = ch.climbN[0] * 2; ch.vel.z = ch.climbN[1] * 2; }
     if (!ch.col.hit && ch.state === 'climb') ch.state = 'air';
     ch.anim = { mode: 'climb', speed: 0, climbV: ch.vel.y / P.climbV }; ch.syncRig(); return;
@@ -90,7 +90,7 @@ function updateFooted(ch, dt, input, ctx, P) {
   // integrate
   ch.vel.y -= P.grav * dt; ch.vel.y = Math.max(ch.vel.y, -45);
   ch.pos.x += ch.vel.x * dt; ch.pos.z += ch.vel.z * dt; ch.pos.y += ch.vel.y * dt;
-  const hit = w.collide(ch.pos, P.radius, P.height, 0.5, ch.col);
+  const hit = w.collide(ch.pos, P.radius, P.height, 0.5, ch.col, true);
   if (hit.hit) {
     const into = -(ch.vel.x * hit.nx + ch.vel.z * hit.nz);
     if (into > 0) { ch.vel.x += hit.nx * into; ch.vel.z += hit.nz * into; }
@@ -99,7 +99,7 @@ function updateFooted(ch, dt, input, ctx, P) {
       ch.state = 'vault'; ch.stateT = 0; const thin = rel < 1.2;
       ch.vaultData = { x0: ch.pos.x, z0: ch.pos.z, y0: ch.pos.y, x1: ch.pos.x - hit.nx * (thin ? 2.4 : 0.9), z1: ch.pos.z - hit.nz * (thin ? 2.4 : 0.9), y1: thin ? ch.pos.y : hit.top };
       if (thin) { // land past props like benches only if clear
-        const gEnd = w.groundAt(ch.vaultData.x1, ch.vaultData.z1, hit.top + 0.1); ch.vaultData.y1 = gEnd;
+        const gEnd = w.groundAt(ch.vaultData.x1, ch.vaultData.z1, hit.top + 0.1, 0.55, true); ch.vaultData.y1 = gEnd;
       }
     } else if (!isCat && pushing && input.held('jump') && rel > 0.5 && ch.state !== 'climb') {
       if (rel <= P.maxClimb + 0.5) { ch.state = 'climb'; ch.stateT = 0; ch.climbTop = hit.top; ch.climbN = [hit.nx, hit.nz]; ch.vel.y = 0; }
@@ -108,7 +108,7 @@ function updateFooted(ch, dt, input, ctx, P) {
       ch.pos.y = hit.top + 0.02; ch.pos.x -= hit.nx * 0.3; ch.pos.z -= hit.nz * 0.3; ch.vel.y = 0;
     }
   }
-  const g = w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y);
+  const g = w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y, 0.55, true);
   if (ch.pos.y <= g) {
     if (!ch.grounded && ch.state === 'air') {
       const impact = -ch.vel.y;
@@ -142,8 +142,8 @@ function updatePelican(ch, dt, input, ctx) {
     ch.vel.x += (tx - ch.vel.x) * k; ch.vel.z += (tz - ch.vel.z) * k;
     if (mag > 0.05) ch.yaw = dampAngle(ch.yaw, Math.atan2(wish[0], wish[1]), 8, dt);
     ch.pos.x += ch.vel.x * dt; ch.pos.z += ch.vel.z * dt; ch.vel.y -= 20 * dt; ch.pos.y += ch.vel.y * dt;
-    w.collide(ch.pos, 0.3, 0.9, 0.4, ch.col);
-    const g = w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y); if (ch.pos.y <= g || ch.pos.y - g < 0.35) { ch.pos.y = g; ch.vel.y = 0; }
+    w.collide(ch.pos, 0.3, 0.9, 0.4, ch.col, true);
+    const g = w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y, 0.55, true); if (ch.pos.y <= g || ch.pos.y - g < 0.35) { ch.pos.y = g; ch.vel.y = 0; }
     if (input && (input.consumeJump() || input.held('jump'))) {
       ch.state = 'air'; F.speed = 7; F.pitch = 0.35; ch.vel.y = 5.5; F.flapT = 0.5; ctx.audio && ctx.audio.flap();
     }
@@ -151,19 +151,21 @@ function updatePelican(ch, dt, input, ctx) {
     ch.rig.root.rotation.x = 0; ch.rig.root.rotation.z = 0; ch.syncRig(); return;
   }
   // ---- flight ----
-  // Arcade flight: Space = flap & climb, W = flap forward (level), S/C = flare (slow, land), Shift = dive, A/D = bank
-  let mx = 0, climb = false, fwd = false, flap = false, dive = false, flare = false;
-  if (input) { const mv = input.move(); mx = mv[0]; climb = input.held('jump'); fwd = mv[1] > 0.3; flare = mv[1] < -0.3 || input.held('crouch'); dive = input.held('sprint'); flap = climb || fwd; }
+  // Arcade flight: Space = flap & climb, W = flap forward, S = glide down, Shift = steep dive, C = flare & land, A/D = bank.
+  // With no input the pelican glides and slowly loses height, so it always comes back down.
+  let mx = 0, climb = false, fwd = false, flap = false, dive = false, flare = false, down = false;
+  if (input) { const mv = input.move(); mx = mv[0]; climb = input.held('jump'); fwd = mv[1] > 0.3; down = mv[1] < -0.3; flare = input.held('crouch'); dive = input.held('sprint'); flap = climb || fwd; }
   else { // inactive: lazy circling at constant height
     mx = -0.35; flap = F.speed < 10 || ch.vel.y < -0.5;
   }
-  const g = w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y, 0.6), agl = ch.pos.y - g;
-  let pitchT = (climb ? 0.38 : 0) + (dive ? -0.95 : 0) + (flare ? 0.5 : 0) + (!input && ch.vel.y < -0.5 ? 0.2 : 0);
+  const g = w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y, 0.6, true), agl = ch.pos.y - g;
+  let pitchT = (climb ? 0.38 : 0) + (down ? -0.38 : 0) + (dive ? -0.95 : 0) + (flare ? 0.5 : 0) + (!input && ch.vel.y < -0.5 ? 0.2 : 0);
   // avoidance assist: look ahead along the flight path
   const [fx, fz] = ch.facing(), look = 8 + F.speed * 0.6;
   const frac = w.rayFraction(ch.pos.x, ch.pos.y + 0.3, ch.pos.z, ch.pos.x + fx * look, ch.pos.y + 0.3 + Math.sin(F.pitch) * look, ch.pos.z + fz * look, 1.5);
   if (frac < 1 && !flare) { pitchT = Math.max(pitchT, 0.55); ch.hint = 'Pull up!'; }
-  if (agl < 6 && F.speed > 14 && !flare && ch.vel.y < -3) pitchT = Math.max(pitchT, 0.25);
+  if (agl < 6 && F.speed > 14 && !flare && !dive && ch.vel.y < -3) pitchT = Math.max(pitchT, 0.25);
+  const landing = agl < 3.5 && !flap && !dive; if (landing) { pitchT = Math.max(pitchT, 0.15); ch.hint = ch.hint || 'Landing…'; } // auto-flare near the ground
   if (agl > 420) pitchT = Math.min(pitchT, -0.2);
   F.pitch = damp(F.pitch, clamp(pitchT, -1.1, 0.7), 3, dt);
   F.bank = damp(F.bank, clamp(mx * 0.9, -0.95, 0.95), 3.5, dt);
@@ -173,23 +175,24 @@ function updatePelican(ch, dt, input, ctx) {
   if (flap) { F.flapT += dt; }
   const acc = -9.8 * Math.sin(F.pitch) - drag * F.speed * F.speed + (flap ? PEL.flapThrust : 0);
   F.speed = clamp(F.speed + acc * dt, 0, PEL.maxSpeed);
-  const sink = flap ? 0 : clamp((10 - F.speed) * 0.5, 0, 5);
+  const sink = flap ? 0 : 1.3 + clamp((10 - F.speed) * 0.5, 0, 5) + (down ? 2.5 : 0);
   const vyT = F.speed * Math.sin(F.pitch) - sink + (flap ? (climb || !input ? PEL.flapLift : 0.9) : 0);
-  ch.vel.y = damp(ch.vel.y, vyT, 4, dt);
+  ch.vel.y = damp(ch.vel.y, landing ? Math.min(vyT, -1.6) : vyT, 4, dt);
+  if (landing) F.speed = damp(F.speed, Math.min(F.speed, 7), 1.5, dt);
   const [hx, hz] = ch.facing(); const hs = F.speed * Math.cos(F.pitch);
   ch.vel.x = hx * hs; ch.vel.z = hz * hs;
   ch.pos.x += ch.vel.x * dt; ch.pos.y += ch.vel.y * dt; ch.pos.z += ch.vel.z * dt;
-  const hit = w.collide(ch.pos, PEL.radius, 0.6, 0.3, ch.col);
+  const hit = w.collide(ch.pos, PEL.radius, 0.6, 0.3, ch.col, true);
   if (hit.hit && F.speed > 4) { // bonk
     const d = ch.vel.x * hit.nx + ch.vel.z * hit.nz; const rx = ch.vel.x - 2 * d * hit.nx, rz = ch.vel.z - 2 * d * hit.nz;
     ch.yaw = Math.atan2(rx, rz); F.speed *= 0.35; ch.hint = 'Bonk!';
     for (let i = 0; i < 8; i++) ctx.particles.emit(ch.pos.x, ch.pos.y + 0.5, ch.pos.z, (Math.random() - .5) * 3, Math.random() * 2, (Math.random() - .5) * 3, 1.6, 0.18, 0.95, 0.95, 0.95, 0.9, 0.05);
     ctx.audio && ctx.audio.thud();
   }
-  const g2 = w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y, 0.6);
+  const g2 = w.groundAt(ch.pos.x, ch.pos.z, ch.pos.y, 0.6, true);
   if (ch.pos.y <= g2) {
     ch.pos.y = g2;
-    if (F.speed < 12 && F.pitch > -0.55) { ch.state = 'ground'; ch.vel.x *= 0.3; ch.vel.z *= 0.3; ch.vel.y = 0; F.speed = 0; }
+    if ((F.speed < 17 && F.pitch > -0.7) || flare || ch.vel.y > -7) { ch.state = 'ground'; ch.vel.x *= 0.3; ch.vel.z *= 0.3; ch.vel.y = 0; F.speed = 0; }
     else { F.speed *= 0.5; ch.vel.y = 3; F.pitch = 0.3; ch.hint = 'Rough landing — hold C to flare'; ctx.audio && ctx.audio.thud(); }
   }
   if (flap && Math.random() < dt * 2) ctx.audio && ctx.audio.flap();
@@ -233,13 +236,13 @@ function updateBike(b, dt, input, ctx, opts = {}) {
   // integrate
   const prevY = b.pos.y;
   b.pos.x += fx * b.v * dt; b.pos.z += fz * b.v * dt; b.vy -= 22 * dt; b.pos.y += b.vy * dt;
-  const hit = w.collide(b.pos, 0.38, 1.3, 0.3, b.col);
+  const hit = w.collide(b.pos, 0.38, 1.3, 0.3, b.col, true);
   if (hit.hit) {
     const into = fx * -hit.nx + fz * -hit.nz;
     if (into > 0.35 && b.v > 6.5) { b.crashT = 1.4; b.v = -1; ctx.audio && ctx.audio.thud(); if (opts.onCrash) opts.onCrash(); }
     else { b.v *= 1 - 0.85 * clamp(into, 0, 1); const tang = Math.atan2(fx + hit.nx * into, fz + hit.nz * into); if (into > 0.1) b.yaw = dampAngle(b.yaw, tang, 6, dt); }
   }
-  const g = w.groundAt(b.pos.x, b.pos.z, b.pos.y, 0.3);
+  const g = w.groundAt(b.pos.x, b.pos.z, b.pos.y, 0.3, true);
   if (b.pos.y <= g) {
     if (b.grounded && g - prevY > 0.1 && b.v > 2.5) { b.wobbleT = 0.4; b.v *= 0.72; ctx.audio && ctx.audio.blip(160, 0.05); } // curb bump without hop
     if (!b.grounded && b.airT > 0.6) b.wobbleT = 0.25;

@@ -72,18 +72,18 @@ class Environment {
     // lights
     const day = 1 - night; this.flash = Math.max(0, this.flash - dt * 4);
     if (this.w.rain > 0.6 && Math.random() < dt * 0.05) this.flash = 1;
-    this.sun.intensity = (2.8 * day * this.w.sun) + night * 0.25;
+    this.sun.intensity = (3.2 * day * this.w.sun) + night * 0.25;
     this.sun.color.setHSL(0.09 + 0.03 * (1 - dusk), 0.6 * dusk + 0.15, 0.62 + 0.25 * (1 - dusk));
     if (night > 0.5) this.sun.color.set('#9fb6ff');
     const dir = night > 0.5 ? (this._moon ||= new THREE.Vector3()).set(-this.sunDir.x, Math.max(0.35, -this.sunDir.y), -this.sunDir.z).normalize() : this.sunDir;
     this.sun.position.set(focus.x + dir.x * 400, focus.y + dir.y * 400, focus.z + dir.z * 400);
     this.sun.target.position.set(focus.x, focus.y, focus.z); this.sun.target.updateMatrixWorld();
-    this.hemi.intensity = (0.25 + 0.85 * day) * (0.6 + 0.4 * this.w.sun) + this.flash * 2.5 + night * 0.12;
+    this.hemi.intensity = (0.18 + 0.5 * day) * (0.65 + 0.35 * this.w.sun) + this.flash * 2.5 + night * 0.12;
     this.hemi.color.setHSL(0.58, 0.5, 0.55 + 0.25 * day);
     // fog & exposure
     const fc = this._c.copy(this.fogDay).lerp(this.fogDusk, dusk * 0.7).lerp(this.fogRain, this.w.rain * 0.7 + (1 - this.w.sun) * 0.2).lerp(this.fogNight, night * 0.92);
     this.scene.fog.color.copy(fc); this.scene.fog.near = this.w.fogNear; this.scene.fog.far = this.w.fogFar * (1 - night * 0.35);
-    this.renderer.toneMappingExposure = lerp(0.62, 0.42, night) * (0.85 + 0.15 * this.w.sun) + this.flash * 0.6;
+    this.renderer.toneMappingExposure = lerp(0.5, 0.4, night) * (0.88 + 0.12 * this.w.sun) + this.flash * 0.6;
     this.starMat.opacity = night * (1 - this.w.rain) * (this.w.turb < 10 ? 1 : 0.2); this.stars.position.copy(cam.position);
     // world material hooks
     WorldUniforms.uNight.value = smooth(0.1, -0.05, this.sunDir.y);
@@ -98,7 +98,7 @@ class Environment {
     if (key !== this.lastEnvKey) {
       this.lastEnvKey = key; const old = this.envRT;
       this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 200);
-      this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = 0.35 + 0.65 * day;
+      this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = 0.25 + 0.4 * day;
       if (old) old.dispose();
     }
     this.particles.update(dt, cam);

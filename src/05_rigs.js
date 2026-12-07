@@ -122,7 +122,7 @@ function makeCat() {
 
 // ---------------- pelican ----------------
 function makePelican() {
-  const root = new THREE.Group(), body = grp(0, 0.55, 0, root), w = mat('#eceae4'), grey = mat('#9fa3a6'), black = mat('#2a2b2d'), orange = mat('#f0a33a'), pouch = mat('#e7b56a');
+  const root = new THREE.Group(), body = grp(0, 0.55, 0, root), w = mat('#f2f1ec'), grey = mat('#2a2b2d'), black = mat('#151515'), orange = mat('#e8742f'), pouch = mat('#e9a25a');
   body.add(sph(0.26, w, 0, 0, 0, 1, 0.95, 2.0)); body.add(sph(0.2, grey, 0, 0.12, -0.25, 1.1, 0.6, 1.4));
   const neck = grp(0, 0.12, 0.42, body); neck.add(bx(0.1, 0.3, 0.1, w, 0, 0.12, 0)); neck.rotation.x = -0.4;
   const head = grp(0, 0.3, 0.02, neck); head.add(sph(0.1, w, 0, 0, 0)); head.add(sph(0.02, black, -0.06, 0.03, 0.05)); head.add(sph(0.02, black, 0.06, 0.03, 0.05));

@@ -106,26 +106,30 @@ class World {
     this.colGrid.clear(); this.roadGrid.clear(); this.treeGrid.clear();
     this.nodes = []; this.edges = []; this.colliders = []; this.landmarkObjs = []; this.lampMats = [];
   }
-  async build(data, quality, report) {
+  async build(data, quality, report, photoreal = false) {
     const yieldUI = () => new Promise((r) => setTimeout(r, 0));
-    this.data = data; this.quality = quality; this.rng = mulberry32(1912);
+    this.data = data; this.quality = quality; this.rng = mulberry32(1912); this.photorealPlanned = photoreal;
     report('Terrain…'); await yieldUI(); this.buildTerrain(data);
     report('Road graph (planarizing ' + data.roads.length + ' ways)…'); await yieldUI(); this.buildGraph(data.roads);
-    report('Road surfaces & sidewalks…'); await yieldUI(); this.buildRoadMeshes();
-    report('Landmarks…'); await yieldUI(); this.buildLandmarks(data.landmarks);
-    report(data.procedural ? 'Procedural blocks…' : `Extruding ${data.buildings.length} OSM buildings…`); await yieldUI();
-    if (data.buildings.length) this.buildFootprints(data.buildings);
-    if (data.procedural) this.buildProcedural(data);
-    report('Trees, lamps, benches…'); await yieldUI(); this.buildVegetation(data); this.buildFurniture();
+    if (!photoreal) {
+      report('Road surfaces & sidewalks…'); await yieldUI(); this.buildRoadMeshes();
+      report('Landmarks…'); await yieldUI(); this.buildLandmarks(data.landmarks);
+      report(data.buildings.length ? `Extruding ${data.buildings.length} real OSM buildings…` : 'City blocks…'); await yieldUI();
+      if (data.buildings.length) this.buildFootprints(data.buildings);
+      if (data.procedural) { report('City blocks…'); await yieldUI(); this.buildProcedural(data); }
+      report('Trees, lamps, benches…'); await yieldUI(); this.buildVegetation(data); this.buildFurniture();
+    }
     report('Map…'); await yieldUI(); this.buildMinimap(data);
   }
+  // Google Earth mode: tiles are both the visuals and the collision world
+  setPhotoreal(pt) { this.photo = pt; if (this.terrain) this.terrain.visible = false; }
 
   // ---------------- terrain ----------------
   buildTerrain(data) {
     const SEG = this.quality === 'low' ? 200 : 320, S = WORLD_HALF * 2;
     const geo = new THREE.PlaneGeometry(S, S, SEG, SEG); geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
-    const c = new THREE.Color(), urbanC = new THREE.Color('#7d8467'), grassC = new THREE.Color('#5f7d3d'),
+    const c = new THREE.Color(), urbanC = new THREE.Color('#6d725e'), grassC = new THREE.Color('#4d6a31'),
       forestC = new THREE.Color('#34502a'), dirtC = new THREE.Color('#8b7a5b');
     const forests = data.parks.filter((p) => p.forest), greens = data.parks.filter((p) => !p.forest && !p.plaza);
     for (let i = 0; i < pos.count; i++) {
@@ -326,6 +330,7 @@ class World {
       if (boxes.length >= cap) break;
       const A = this.nodes[e.a];
       if (!data.urban(A.x, A.z)) continue;
+      if (data.procMask && !data.procMask(A.x, A.z)) continue;
       for (const side of [-1, 1]) {
         let s = e.trimA + 3;
         while (s < e.len - e.trimB - 6 && boxes.length < cap) {
@@ -463,12 +468,12 @@ class World {
           const font = { N: ['10001', '11001', '10101', '10011', '10001', '10001', '10001'], E: ['11111', '10000', '11110', '10000', '10000', '10000', '11111'],
             W: ['10001', '10001', '10001', '10101', '10101', '11011', '10001'], B: ['11110', '10001', '11110', '10001', '10001', '10001', '11110'],
             O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'], R: ['11110', '10001', '11110', '10100', '10010', '10001', '10001'] };
-          const cols = ['#e63946', '#f4a261', '#2a9d8f', '#457b9d', '#e9c46a', '#8338ec', '#ff006e'], px = 0.46;
+          const cols = ['#e63946', '#f4a261', '#2a9d8f', '#457b9d', '#e9c46a', '#8338ec', '#ff006e'], px = 0.6;
           'NEWBORN'.split('').forEach((ch, li) => {
-            const geos = []; font[ch].forEach((row, ry) => row.split('').forEach((v, rx) => { if (v === '1') geos.push(new THREE.BoxGeometry(px, px, 0.9).translate(rx * px, (6 - ry) * px + px / 2, 0)); }));
-            const lg = mergeGeometries(geos); const mesh = new THREE.Mesh(lg, M(cols[li], { roughness: 0.5 })); mesh.position.x = li * 2.9 - 9.6; G.add(mesh);
+            const geos = []; font[ch].forEach((row, ry) => row.split('').forEach((v, rx) => { if (v === '1') geos.push(new THREE.BoxGeometry(px * 1.01, px * 1.01, 1.3).translate(rx * px, (6 - ry) * px + px / 2 + 0.3, 0)); }));
+            const lg = mergeGeometries(geos); const mesh = new THREE.Mesh(lg, M(cols[li], { roughness: 0.45 })); mesh.position.x = li * 3.9 - 13.2; G.add(mesh);
           });
-          G.add(box(22, 0.25, 4, M('#9a958c'), 0, 0, 0)); add(lm, G, 0.35); rectCol(lm, 21, 1.2, 3.3, 0.35); break;
+          G.add(box(30, 0.3, 5, M('#9a958c'), 0, 0, 0)); add(lm, G, 0.35); rectCol(lm, 28, 1.6, 4.6, 0.35); break;
         }
         case 'hotel': { // Grand Hotel: 13-floor slab on a podium + rooftop sign
           G.add(box(56, 9, 26, M('#d8d2c4'))); G.add(box(48, 36, 16, M('#e7e2d6'), 0, 9, 0));
@@ -552,15 +557,17 @@ class World {
     }
     const n = trees.length, nb = trees.filter((t) => !t[3]).length, np = n - nb;
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.26, 3.2, 6).translate(0, 1.6, 0), new THREE.MeshStandardMaterial({ color: '#5a4330', roughness: 1 }), n);
-    const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.3, 1).translate(0, 4.6, 0), new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), Math.max(1, nb));
-    const pine = new THREE.InstancedMesh(new THREE.ConeGeometry(2.0, 7.5, 7).translate(0, 6.0, 0), new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), Math.max(1, np));
+    const crownGeo = mergeGeometries([new THREE.IcosahedronGeometry(2.1, 2).translate(0, 4.7, 0), new THREE.IcosahedronGeometry(1.5, 1).translate(0.9, 5.6, 0.4), new THREE.IcosahedronGeometry(1.4, 1).translate(-0.8, 4.2, -0.6)].map((g) => { g.deleteAttribute('uv'); return g; }));
+    { const p = crownGeo.attributes.position; for (let i = 0; i < p.count; i++) { const n = 1 + 0.12 * Math.sin(p.getX(i) * 3.1 + p.getY(i) * 2.3) * Math.cos(p.getZ(i) * 2.7); p.setXYZ(i, p.getX(i) * n, p.getY(i), p.getZ(i) * n); } crownGeo.computeVertexNormals(); }
+    const crown = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ roughness: 0.92 }), Math.max(1, nb));
+    const pine = new THREE.InstancedMesh(mergeGeometries([new THREE.ConeGeometry(2.1, 4, 12).translate(0, 4.5, 0), new THREE.ConeGeometry(1.6, 3.5, 12).translate(0, 6.6, 0), new THREE.ConeGeometry(1.0, 3, 12).translate(0, 8.4, 0)]), new THREE.MeshStandardMaterial({ roughness: 0.95 }), Math.max(1, np));
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
     let ib = 0, ip = 0;
     trees.forEach(([x, z, sc, type], i) => {
       q.setFromAxisAngle(up, R() * TAU); p.set(x, terrainH(x, z) + (this.roadClear(x, z, 0) ? 0 : 0.2), z); s.set(sc, sc * (0.9 + R() * 0.3), sc);
       m.compose(p, q, s); trunk.setMatrixAt(i, m);
       if (type) { c.setHSL(0.30 + R() * 0.04, 0.45, 0.17 + R() * 0.06); pine.setMatrixAt(ip, m); pine.setColorAt(ip++, c); }
-      else { c.setHSL(0.20 + R() * 0.09, 0.45 + R() * 0.15, 0.24 + R() * 0.1); crown.setMatrixAt(ib, m); crown.setColorAt(ib++, c); }
+      else { c.setHSL(0.22 + R() * 0.07, 0.42 + R() * 0.15, 0.14 + R() * 0.08); crown.setMatrixAt(ib, m); crown.setColorAt(ib++, c); }
       const t = { x, z, r: 0.32 * sc, top: p.y + 3 * sc }; this.treeGrid.insert(t, x, z, x, z);
     });
     for (const im of [trunk, crown, pine]) { im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); this.root.add(im); }
@@ -601,6 +608,7 @@ class World {
 
   // ---------------- queries used by gameplay ----------------
   pointInBuilding(x, z) {
+    if (this.photo) return null;
     const list = this.colGrid.query(x, z, x, z, this._tmp);
     for (const c of list) if (x >= c.minx && x <= c.maxx && z >= c.minz && z <= c.maxz && pointInPoly(c.pts, x, z)) return c;
     return null;
@@ -614,7 +622,8 @@ class World {
     out.onRoad = !!best && bd <= 0; return out;
   }
   // ground height under a point for an agent currently at height y (stands on roofs / props)
-  groundAt(x, z, y, stepUp = 0.55) {
+  groundAt(x, z, y, stepUp = 0.55, precise = false) {
+    if (this.photo) return precise ? this.photo.ground(x, z, y, stepUp) : terrainH(x, z);
     let g = terrainH(x, z);
     const ri = this.roadAt(x, z, this._ri || (this._ri = {}));
     if (ri.sidewalk) g += 0.2; else if (ri.onRoad) g += ri.edge.car ? 0.06 : 0.09;
@@ -626,8 +635,9 @@ class World {
     return g;
   }
   // push a circle out of walls; returns info about the last wall hit (or null)
-  collide(p, r, height, stepUp = 0.55, out = {}) {
+  collide(p, r, height, stepUp = 0.55, out = {}, precise = false) {
     out.hit = false; out.nx = 0; out.nz = 0; out.top = 0; out.col = null;
+    if (this.photo) { if (precise) this.photo.collide(p, r, height, stepUp, out); const L = WORLD_HALF - 5; p.x = clamp(p.x, -L, L); p.z = clamp(p.z, -L, L); return out; }
     for (let pass = 0; pass < 2; pass++) {
       const list = this.colGrid.query(p.x - r, p.z - r, p.x + r, p.z + r, this._tmp);
       for (const c of list) {
@@ -653,6 +663,7 @@ class World {
   }
   // first blocked fraction along a segment (camera spring arm / pelican avoidance)
   rayFraction(ax, ay, az, bx, by, bz, step = 0.6) {
+    if (this.photo) return this.photo.rayFraction(ax, ay, az, bx, by, bz);
     const len = Math.hypot(bx - ax, by - ay, bz - az), n = Math.max(1, Math.ceil(len / step));
     for (let i = 1; i <= n; i++) { const t = i / n; if (this.solidAt(ax + (bx - ax) * t, ay + (by - ay) * t, az + (bz - az) * t)) return (i - 1) / n; }
     return 1;

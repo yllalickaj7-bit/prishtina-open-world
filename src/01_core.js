@@ -7,6 +7,10 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+const IS_TOUCH = (matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
@@ -63,7 +67,7 @@ function vnoise(x, z) {
 function fbm(x, z) { return vnoise(x, z) * 0.55 + vnoise(x * 2.1 + 17, z * 2.1 - 9) * 0.28 + vnoise(x * 4.3 - 5, z * 4.3 + 31) * 0.17; }
 // Elevation relative to Skanderbeg Square (~652 m ASL). Shapes: Sunny Hill/Mati to the
 // east, Gërmia hills rising NE toward ~850–900 m, Dragodan/Arbëria to the west.
-function terrainH(x, z) {
+function terrainAnalytic(x, z) {
   let h = 0;
   h += 55 * smooth(300, 1800, x);
   h += 160 * smooth(1700, 3300, x) * (0.55 + 0.45 * smooth(1500, -1500, z));
@@ -73,6 +77,9 @@ function terrainH(x, z) {
   h += (1.5 + 16 * smooth(700, 2600, r)) * fbm(x * 0.0021, z * 0.0021);
   return h;
 }
+
+let terrainH = terrainAnalytic;
+const setTerrainFn = (fn) => { terrainH = fn; };
 
 // ---------- input: named actions, keyboard + gamepad (input-systems skill) ----
 const BINDINGS = {
@@ -85,7 +92,7 @@ const BINDINGS = {
 const GP = { jump: 0, crouch: 1, punch: 2, interact: 3, prev: 4, next: 5, map: 8, pause: 9, sprint: 10 };
 
 const Input = {
-  down: new Set(), edge: new Set(), mdx: 0, mdy: 0, wheel: 0, locked: false, dragging: false,
+  down: new Set(), edge: new Set(), mdx: 0, mdy: 0, touch: { x: 0, y: 0, held: new Set(), edge: new Set(), ldx: 0, ldy: 0 }, wheel: 0, locked: false, dragging: false,
   gp: null, gpPrev: [], gpEdge: new Set(), lastDevice: 'kbm', jumpBufferT: -1, gameTime: 0,
   init(canvas) {
     addEventListener('keydown', (e) => {
@@ -104,9 +111,11 @@ const Input = {
     });
     canvas.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
   },
-  held(a) { const b = BINDINGS[a]; if (b) for (const c of b) if (this.down.has(c)) return true;
+  held(a) { if (this.touch.held.has(a)) return true; const b = BINDINGS[a]; if (b) for (const c of b) if (this.down.has(c)) return true;
     const g = GP[a]; return g !== undefined && !!(this.gp && this.gp.buttons[g] && this.gp.buttons[g].pressed); },
-  pressed(a) { const b = BINDINGS[a]; if (b) for (const c of b) if (this.edge.has(c)) return true; return this.gpEdge.has(a); },
+  pressed(a) { if (this.touch.edge.has(a)) return true; const b = BINDINGS[a]; if (b) for (const c of b) if (this.edge.has(c)) return true; return this.gpEdge.has(a); },
+  touchPress(a) { this.touch.held.add(a); this.touch.edge.add(a); if (a === 'jump') this.jumpBufferT = this.gameTime; this.lastDevice = 'touch'; },
+  touchRelease(a) { this.touch.held.delete(a); },
   // buffered discrete press measured in game time (skill: 0.1–0.2 s window)
   consumeJump(win = 0.15) { if (this.jumpBufferT >= 0 && this.gameTime - this.jumpBufferT <= win) { this.jumpBufferT = -1; return true; } return false; },
   clearBuffers() { this.jumpBufferT = -1; },
@@ -129,13 +138,14 @@ const Input = {
     let x = (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0);
     let y = (this.held('fwd') ? 1 : 0) - (this.held('back') ? 1 : 0);
     if (this.gp) { const [sx, sy] = this.stick(this.gp.axes[0] || 0, this.gp.axes[1] || 0); x += sx; y -= sy; }
+    x += this.touch.x; y += this.touch.y;
     const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
     return [x, y];
   },
   look() { let x = 0, y = 0; if (this.gp) { const [sx, sy] = this.stick(this.gp.axes[2] || 0, this.gp.axes[3] || 0, 0.15); x = sx; y = sy; } return [x, y]; },
-  throttle() { return Math.max(this.held('fwd') ? 1 : 0, this.gp && this.gp.buttons[7] ? this.gp.buttons[7].value : 0); },
-  brake() { return Math.max(this.held('back') ? 1 : 0, this.gp && this.gp.buttons[6] ? this.gp.buttons[6].value : 0); },
-  endFrame() { this.edge.clear(); this.mdx = 0; this.mdy = 0; this.wheel = 0; },
+  throttle() { return Math.max(this.held('fwd') ? 1 : 0, this.gp && this.gp.buttons[7] ? this.gp.buttons[7].value : 0, Math.max(0, this.touch.y)); },
+  brake() { return Math.max(this.held('back') ? 1 : 0, this.gp && this.gp.buttons[6] ? this.gp.buttons[6].value : 0, Math.max(0, -this.touch.y)); },
+  endFrame() { this.edge.clear(); this.touch.edge.clear(); this.mdx = 0; this.mdy = 0; this.wheel = 0; },
 };
 
 // ---------- spatial partitioning ---------------------------------------------

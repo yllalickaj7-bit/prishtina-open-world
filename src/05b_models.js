@@ -1,0 +1,139 @@
+// ============================================================================
+// 05b MODELS — realistic skinned characters & hero car from glTF (threejs-gltf-loading
+// skill: DRACO-ready loader, SkeletonUtils.clone for instances, AnimationMixer
+// cross-fades). Mixamo walk/run/idle clips are retargeted between skeletons.
+// Falls back to the primitive rigs if a model fails to load.
+// ============================================================================
+const MODEL_FILES = { male: 'assets/models/Soldier.glb', female: 'assets/models/Michelle.glb', bird: 'assets/models/Stork.glb', car: 'assets/models/ferrari.glb' };
+const Models = {
+  gltf: {}, clips: {},
+  async load(report) {
+    const loader = new GLTFLoader(); const draco = new DRACOLoader().setDecoderPath('./lib/three/examples/jsm/libs/draco/gltf/'); loader.setDRACOLoader(draco);
+    let done = 0; const keys = Object.keys(MODEL_FILES);
+    await Promise.all(keys.map((k) => loader.loadAsync(MODEL_FILES[k]).then((g) => { this.gltf[k] = g; report(`Loading characters… ${++done}/${keys.length}`); })
+      .catch((e) => console.warn('model failed', k, e))));
+    // base clips from the Soldier rig
+    const sold = this.gltf.male;
+    if (sold) { for (const c of sold.animations) this.clips[c.name] = c; }
+    // retarget Soldier idle/walk/run onto Michelle (both Mixamo, different bind axes): world-space deltas from T-pose
+    if (sold) { const names = new Set(); sold.scene.traverse((o) => names.add(o.name));
+      for (const c of sold.animations) c.tracks = c.tracks.filter((t) => names.has(t.name.split('.')[0])); }
+    const fem = this.gltf.female;
+    if (sold && fem) {
+      try { fem.retargeted = {}; for (const name of ['Idle', 'Walk', 'Run']) if (this.clips[name]) fem.retargeted[name] = retargetMixamo(sold, fem, this.clips[name]); }
+      catch (e) { console.warn('retarget failed', e); fem.retargeted = null; }
+    }
+    return this;
+  },
+  findSkinned(root) { let s = null; root.traverse((o) => { if (!s && o.isSkinnedMesh) s = o; }); return s; },
+  has(k) { return !!this.gltf[k]; },
+};
+
+let REST_MODE = 'clip';
+// Soldier faces -Z, Michelle faces +Z: conjugate world-space deltas by a 180° turn about Y
+const FLIP = new THREE.Quaternion(0, 1, 0, 0), FLIP_INV = FLIP.clone().invert();
+function retargetMixamo(src, dst, clip, fps = 30) {
+  const sRoot = src.scene, dRoot = dst.scene, tpose = (g) => g.animations.find((a) => a.name === 'TPose');
+  const bonesOf = (root) => { const m = {}; root.traverse((o) => { if (o.isBone) m[o.name] = o; }); return m; };
+  const sB = bonesOf(sRoot), dB = bonesOf(dRoot), q = new THREE.Quaternion(), inv = new THREE.Quaternion();
+  const worldQ = (map) => { const out = {}; for (const k in map) out[k] = map[k].getWorldQuaternion(new THREE.Quaternion()); return out; };
+  const sm = new THREE.AnimationMixer(sRoot), dm = new THREE.AnimationMixer(dRoot);
+  const bindPose = (root) => root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.pose(); });
+  if (REST_MODE === 'clip' && tpose(src)) { sm.clipAction(tpose(src)).play(); sm.setTime(0); } else bindPose(sRoot); sRoot.updateMatrixWorld(true); const sRest = worldQ(sB); sm.stopAllAction();
+  if (REST_MODE === 'clip' && tpose(dst)) { dm.clipAction(tpose(dst)).play(); dm.setTime(0); } else bindPose(dRoot); dRoot.updateMatrixWorld(true); const dRest = worldQ(dB);
+  const dRestLocal = {}; for (const k in dB) dRestLocal[k] = dB[k].quaternion.clone(); dm.stopAllAction();
+  const order = []; dRoot.traverse((o) => { if (o.isBone) order.push(o); });
+  const n = Math.max(2, Math.round(clip.duration * fps)), times = new Float32Array(n), vals = {}; for (const b of order) vals[b.name] = new Float32Array(n * 4);
+  const act = sm.clipAction(clip); act.play();
+  for (let f = 0; f < n; f++) {
+    const t = f / (n - 1) * clip.duration; times[f] = t; sm.setTime(t); sRoot.updateMatrixWorld(true);
+    const W = {};
+    for (const b of order) {
+      const pW = b.parent && W[b.parent.name] ? W[b.parent.name] : b.parent.getWorldQuaternion(new THREE.Quaternion());
+      const s = sB[b.name]; let w;
+      if (s && sRest[b.name]) { s.getWorldQuaternion(q); inv.copy(sRest[b.name]).invert(); const d = q.clone().multiply(inv); d.premultiply(FLIP).multiply(FLIP_INV); w = d.multiply(dRest[b.name]); }
+      else w = pW.clone().multiply(dRestLocal[b.name]);
+      W[b.name] = w; const local = pW.clone().invert().multiply(w); local.toArray(vals[b.name], f * 4);
+    }
+  }
+  sm.stopAllAction();
+  const tracks = order.map((b) => new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times, vals[b.name]));
+  const out = new THREE.AnimationClip(clip.name, clip.duration, tracks); return out;
+}
+
+// ---- skinned human rig with the same animate(state, dt) contract as the primitive rigs ----
+function makeSkinnedHuman(kind, tint = null) {
+  const g = Models.gltf[kind]; if (!g) return null;
+  const clips = kind === 'female' ? g.retargeted : { Idle: Models.clips.Idle, Walk: Models.clips.Walk, Run: Models.clips.Run };
+  if (!clips || !clips.Walk) return null;
+  const model = SkeletonUtils.clone(g.scene);
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); body.add(model);
+  model.rotation.y = kind === 'male' ? Math.PI : 0; // Soldier faces -Z, Michelle +Z; our rigs face +Z
+  model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+    if (tint) { o.material = o.material.clone(); o.material.color.multiply(tint); } } });
+  const mixer = new THREE.AnimationMixer(model);
+  const act = {}; for (const k of ['Idle', 'Walk', 'Run']) { act[k] = mixer.clipAction(clips[k]); act[k].play(); act[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
+  const bones = {}; model.traverse((o) => { if (o.isBone) bones[o.name.replace('mixamorig', '').replace(':', '')] = o; });
+  const rig = { kind: 'human', skinned: true, root, body, model, mixer, act, bones, ph: 0, punchT: 0, w: { Idle: 1, Walk: 0, Run: 0 } };
+  const q = new THREE.Quaternion(), ax = new THREE.Vector3(1, 0, 0);
+  const bend = (name, ang, axis = ax) => { const b = bones[name]; if (b) { q.setFromAxisAngle(axis, ang); b.quaternion.multiply(q); } };
+  rig.animate = (s, dt) => {
+    const sp = s.speed || 0, mode = s.mode || 'idle';
+    body.rotation.set(0, 0, 0); body.position.set(0, 0, 0);
+    let tw = { Idle: 1, Walk: 0, Run: 0 }, rate = 1;
+    if (mode === 'walk' || mode === 'crouch' || mode === 'climb') {
+      if (sp < 0.2 && mode !== 'climb') tw = { Idle: 1, Walk: 0, Run: 0 };
+      else if (sp < 3.2 || mode === 'climb') { tw = { Idle: 0, Walk: 1, Run: 0 }; rate = mode === 'climb' ? 1 : clamp(sp / 1.6, 0.5, 1.8); }
+      else { const k = smooth(3.2, 4.6, sp); tw = { Idle: 0, Walk: 1 - k, Run: k }; rate = clamp(sp / 5.2, 0.8, 1.55); }
+    } else if (mode === 'air' || mode === 'vault') { tw = { Idle: 0, Walk: 0, Run: 1 }; rate = 0.25; }
+    else if (mode === 'roll') { tw = { Idle: 0, Walk: 0, Run: 1 }; rate = 0.6; }
+    else if (mode === 'ride') { tw = { Idle: 1, Walk: 0, Run: 0 }; }
+    for (const k in tw) { rig.w[k] = damp(rig.w[k], tw[k], 10, dt); act[k].setEffectiveWeight(rig.w[k]); act[k].timeScale = rate; }
+    mixer.update(dt);
+    // procedural overlays on top of the clips
+    if (mode === 'roll') { body.rotation.x = (s.t || 0) * TAU; body.position.y = 0.5 * Math.sin((s.t || 0) * Math.PI); }
+    else if (mode === 'down') { body.rotation.x = -Math.PI / 2; body.position.y = 0.15; }
+    else if (mode === 'air') { bend('LeftUpLeg', -0.5); bend('LeftLeg', 0.7); bend('RightUpLeg', -0.2); bend('RightLeg', 0.4); }
+    else if (mode === 'climb') { bend('LeftArm', -1.0, new THREE.Vector3(0, 0, 1)); bend('RightArm', 1.0, new THREE.Vector3(0, 0, 1)); }
+    else if (mode === 'ride' || mode === 'sit') {
+      const cr = s.crank || 0, a = Math.sin(cr) * 0.4;
+      bend('LeftUpLeg', -1.25 - a); bend('LeftLeg', 1.3 + a * 0.8); bend('RightUpLeg', -1.25 + a); bend('RightLeg', 1.3 - a * 0.8);
+      bend('Spine', 0.35); bend('LeftArm', -0.6); bend('RightArm', -0.6); body.position.y = -0.08;
+    }
+    if (rig.punchT > 0) { rig.punchT -= dt; const k = Math.sin((1 - rig.punchT / 0.35) * Math.PI); bend('RightArm', -1.3 * k); bend('Spine1', -0.3 * k, new THREE.Vector3(0, 1, 0)); }
+  };
+  return rig;
+}
+
+// ---- pelican: animated bird mesh (morph-target flap) + primitive pouch on the beak ----
+function makeSkinnedBird() {
+  const g = Models.gltf.bird; if (!g) return null;
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const mesh = g.scene.clone(true); let morph = null;
+  mesh.traverse((o) => { if (o.isMesh) { o.castShadow = true; morph = o; o.material = o.material.clone(); o.material.vertexColors = true; } });
+  mesh.scale.setScalar(0.0135); mesh.rotation.y = Math.PI; mesh.position.y = 0.55; body.add(mesh);
+  const mixer = new THREE.AnimationMixer(mesh); const action = mixer.clipAction(g.animations[0]); action.play();
+  const legs = new THREE.Group(); for (const s of [-1, 1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5), mat('#e58b3a')); l.position.set(s * 0.08, 0.27, 0); legs.add(l); } body.add(legs);
+  // on the ground a folded-wing body is shown (a flying-bird mesh can't fold its wings)
+  const perched = makePelican(); perched.root.scale.setScalar(1.15); body.add(perched.root);
+  const rig = { kind: 'pelican', skinned: true, root, body, mesh, mixer, action, legs, morph, perched };
+  rig.animate = (s, dt) => {
+    const flying = s.mode === 'fly' || s.mode === 'glide' || s.mode === 'dive' || s.mode === 'flare';
+    legs.visible = false; mesh.visible = flying; perched.root.visible = !flying; if (!flying) { perched.animate(s, dt); return; }
+    if (flying) { action.timeScale = s.mode === 'fly' ? 1.4 : s.mode === 'flare' ? 2 : s.mode === 'dive' ? 0 : 0.15; mesh.position.y = 0.55; }
+    else { action.timeScale = 0; action.time = action.getClip().duration * 0.62; mesh.position.y = 0.62 + Math.abs(Math.sin(performance.now() * 0.006)) * 0.03 * Math.min(1, s.speed || 0); }
+    mixer.update(dt);
+  };
+  return rig;
+}
+
+// ---- hero car (photographic-quality supercar model) used for the player's car ----
+function makeHeroCarVisual() {
+  const g = Models.gltf.car; if (!g) return null;
+  const root = g.scene.clone(true); const wheels = [];
+  root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } if (/^wheel_(fl|fr|rl|rr)$/.test(o.name)) wheels.push(o); });
+  const paint = new THREE.MeshPhysicalMaterial({ color: '#b3121b', metalness: 0.9, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05 });
+  root.traverse((o) => { if (o.isMesh && o.name === 'body') o.material = paint; });
+  const holder = new THREE.Group(); holder.add(root); holder.rotation.order = 'YXZ';
+  return { root: holder, model: root, wheels, paint };
+}
