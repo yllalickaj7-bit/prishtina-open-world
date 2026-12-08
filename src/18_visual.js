@@ -64,7 +64,12 @@ class Intersections {
 // ---------------- performance: lighter shadow pass, throttled shadows, adaptive resolution ----------------
 function applyPerf(game) {
   const q = game.quality, r = game.renderer, high = q === 'high';
-  if (!game.photo) { game.camera.far = 5200; game.camera.updateProjectionMatrix(); }
+  if (!game.photo) { // shorter view distance (hidden by haze) = far fewer buildings/trees drawn
+    const far = high ? 4200 : q === 'med' ? 2200 : 1600;
+    for (const W of WEATHERS) W.fogFar = Math.min(W.fogFar, far * 0.92), W.fogNear = Math.min(W.fogNear, far * 0.3);
+    Object.assign(game.env.w, { fogFar: Math.min(game.env.w.fogFar, far * 0.92), fogNear: Math.min(game.env.w.fogNear, far * 0.3) });
+    game.camera.far = far; game.camera.updateProjectionMatrix();
+    game.env.sky.scale.setScalar(far * 0.8); if (game.env.stars) game.env.stars.scale.setScalar(far * 0.75 / 7000); }
   // shadow pass: drop the thousands of tiny instanced props (they're barely visible in shadow but each instanced mesh draws ALL instances)
   const keepShadow = (o) => { const g = o.geometry, tris = g ? (g.index ? g.index.count : g.attributes.position.count) / 3 : 0;
     if (o.isSkinnedMesh) return true;
@@ -76,7 +81,7 @@ function applyPerf(game) {
   // shadows only need refreshing every other frame on med (sun moves slowly, camera-follow covers the rest)
   r.shadowMap.autoUpdate = false; game._shadowTick = 0;
   // adaptive resolution: keep frame rate up on weaker GPUs
-  game._dpr = r.getPixelRatio(); game._dprMax = game._dpr; game._dprMin = Math.max(0.5, game._dpr * 0.5); game._perfT = 0; game._fpsAcc = 0; game._fpsN = 0;
+  game._dpr = r.getPixelRatio(); game._dprMax = game._dpr; game._dprMin = Math.max(0.45, game._dpr * 0.5); game._perfT = 0; game._fpsAcc = 0; game._fpsN = 0;
   console.info('perf: shadow casters disabled', off);
 }
 function perfTick(game, dt) {
@@ -88,5 +93,8 @@ function perfTick(game, dt) {
   let d = game._dpr;
   if (fps < 45) d = Math.max(game._dprMin, d * (fps < 30 ? 0.8 : 0.9));
   else if (fps > 58) d = Math.min(game._dprMax, d * 1.08);
+  // still struggling at minimum resolution: drop shadows entirely; bring them back when there's headroom
+  if (fps < 34 && d <= game._dprMin + 0.01 && r.shadowMap.enabled && !game._noShadow) { game._noShadow = true; game.env.sun.castShadow = false; }
+  else if (fps > 58 && game._noShadow && d >= game._dprMax - 0.01) { game._noShadow = false; game.env.sun.castShadow = true; }
   if (Math.abs(d - game._dpr) > 0.02) { game._dpr = d; r.setPixelRatio(d); r.setSize(innerWidth, innerHeight); }
 }
