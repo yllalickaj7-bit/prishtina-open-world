@@ -204,7 +204,7 @@ class World {
 
   // ---------------- terrain ----------------
   buildTerrain(data) {
-    const SEG = this.quality === 'low' ? 280 : 440, S = WORLD_HALF * 2;
+    const SEG = this.quality === 'low' ? 220 : this.quality === 'med' ? 320 : 440, S = WORLD_HALF * 2;
     const geo = new THREE.PlaneGeometry(S, S, SEG, SEG); geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
     const c = new THREE.Color(), urbanC = new THREE.Color('#6d725e'), grassC = new THREE.Color('#4d6a31'),

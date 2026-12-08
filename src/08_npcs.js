@@ -24,7 +24,7 @@ function rotYX(lx, ly, lz, yaw, pitch, out) {
 
 class Pedestrians {
   constructor(scene, world, quality) {
-    this.world = world; this.n = { low: 260, med: 560, high: 1100 }[quality]; this.R = mulberry32(99);
+    this.world = world; this.n = (IS_TOUCH ? { low: 140, med: 220, high: 300 } : { low: 200, med: 360, high: 700 })[quality]; this.R = mulberry32(99);
     this.p = []; this.grid = new DynamicGrid(8, this.n + 4); this.frame = 0; this.radius = quality === 'low' ? 170 : 220;
     const box = (w, h, d, pivotTop) => { const g = new THREE.BoxGeometry(w, h, d); if (pivotTop) g.translate(0, -h / 2, 0); return g; };
     const headG = mergeGeometries([new THREE.SphereGeometry(0.115, 10, 8).toNonIndexed(), new THREE.SphereGeometry(0.12, 10, 6, 0, TAU, 0, 1.4).translate(0, 0.03, -0.01).toNonIndexed()].map((g, i) => {

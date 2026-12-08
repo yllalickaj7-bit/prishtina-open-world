@@ -6,7 +6,7 @@ class Game {
     this.quality = quality; this.data = data; this.paused = false; this.fps = 60; this.time = 0;
     const canvas = $('game');
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : quality === 'med' ? 1.5 : 1));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 1.5 : quality === 'med' ? 1.25 : 1));
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = quality !== 'low'; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -53,7 +53,7 @@ class Game {
     ];
     for (const c of this.chars) c.pos.y = this.world.groundAt(c.pos.x, c.pos.z, c.pos.y + 1, 0.55, true);
     { const [hx, hz] = at(26, 6); this.heroCar = this.cars.addHero(makeHeroCarVisual(), hx, hz, yaw0 + 0.5); }
-    this.peds.initSkinned(this.scene, IS_TOUCH ? 6 : this.quality === 'high' ? 24 : 16);
+    this.peds.initSkinned(this.scene, IS_TOUCH ? 4 : this.quality === 'high' ? 16 : 8);
     this.combat = new Combat(this); for (const [id, x, z] of this.pendingPickups) this.combat.addPickup(id, x, z);
     this.motos = new MotoFleet(this); this.minigames = new Minigames(this);
     this.grass = this.photo ? null : new Grass(this); this.clouds = new Clouds(this.scene);
@@ -228,6 +228,7 @@ class Game {
       this.audio.update(this);
     }
     this.hud.update(dt);
+    if (this._dpr) perfTick(this, dt);
     this.renderer.render(this.scene, this.camera);
     Input.endFrame();
   }
@@ -267,7 +268,7 @@ class Game {
       window.__game = game; game.audio.init(); await game.build(gkey);
       const nick = ($('nick').value || '').trim() || 'Lojtar' + ((Math.random() * 900 + 100) | 0); try { localStorage.setItem('pow-nick', nick); } catch (e) { /* ignore */ }
       if ($('mp').checked) { game.net = new Net(game, nick, params.get('room') || 'prishtina', params.get('netUrl') || undefined); addEventListener('beforeunload', () => game.net.leave()); }
-      $('start').style.display = 'none'; document.body.classList.add('playing'); game.start();
+      $('start').style.display = 'none'; document.body.classList.add('playing'); try { applyPerf(game); } catch (e) { console.warn('perf', e); } game.start();
       if (IS_TOUCH) game.touch = new TouchControls(game);
       else try { $('game').requestPointerLock(); } catch (e) { /* user can click */ }
       if (game.photoError) { const h = $('hint'); h.style.display = 'block'; h.textContent = 'Google Earth 3D failed: ' + game.photoError; setTimeout(() => (h.style.display = 'none'), 9000); }

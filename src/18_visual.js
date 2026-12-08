@@ -60,3 +60,33 @@ class Intersections {
     L.instanceColor.needsUpdate = true;
   }
 }
+
+// ---------------- performance: lighter shadow pass, throttled shadows, adaptive resolution ----------------
+function applyPerf(game) {
+  const q = game.quality, r = game.renderer, high = q === 'high';
+  if (!game.photo) { game.camera.far = 5200; game.camera.updateProjectionMatrix(); }
+  // shadow pass: drop the thousands of tiny instanced props (they're barely visible in shadow but each instanced mesh draws ALL instances)
+  const keepShadow = (o) => { const g = o.geometry, tris = g ? (g.index ? g.index.count : g.attributes.position.count) / 3 : 0;
+    if (o.isSkinnedMesh) return true;
+    if (o.isInstancedMesh) return tris > 150 && o.count <= (high ? 3500 : 400);
+    return tris > 60; };
+  let off = 0; game.scene.traverse((o) => { if (o.isMesh && o.castShadow && !keepShadow(o)) { o.castShadow = false; off++; } });
+  game.peds.meshes && game.peds.meshes.forEach((m) => { m.castShadow = false; });
+  if (r.shadowMap.enabled && !high) { r.shadowMap.type = THREE.PCFShadowMap; const sh = game.env.sun.shadow; sh.mapSize.set(1024, 1024); if (sh.map) { sh.map.dispose(); sh.map = null; } }
+  // shadows only need refreshing every other frame on med (sun moves slowly, camera-follow covers the rest)
+  r.shadowMap.autoUpdate = false; game._shadowTick = 0;
+  // adaptive resolution: keep frame rate up on weaker GPUs
+  game._dpr = r.getPixelRatio(); game._dprMax = game._dpr; game._dprMin = Math.max(0.5, game._dpr * 0.5); game._perfT = 0; game._fpsAcc = 0; game._fpsN = 0;
+  console.info('perf: shadow casters disabled', off);
+}
+function perfTick(game, dt) {
+  const r = game.renderer;
+  if (r.shadowMap.enabled) { game._shadowTick++; if (game.quality === 'high' || game._shadowTick % 2 === 0) r.shadowMap.needsUpdate = true; }
+  game._fpsAcc += dt; game._fpsN++; game._perfT += dt;
+  if (game._perfT < 1.5) return;
+  const fps = game._fpsN / game._fpsAcc; game._perfT = 0; game._fpsAcc = 0; game._fpsN = 0;
+  let d = game._dpr;
+  if (fps < 45) d = Math.max(game._dprMin, d * (fps < 30 ? 0.8 : 0.9));
+  else if (fps > 58) d = Math.min(game._dprMax, d * 1.08);
+  if (Math.abs(d - game._dpr) > 0.02) { game._dpr = d; r.setPixelRatio(d); r.setSize(innerWidth, innerHeight); }
+}
